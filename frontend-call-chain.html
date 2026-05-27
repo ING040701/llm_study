@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>前端调用链路 — 从"按下发送"到"界面更新"</title>
+<style>
+  :root {
+    --bg: #0f172a;
+    --card: #1e293b;
+    --border: #334155;
+    --text: #e2e8f0;
+    --muted: #94a3b8;
+    --accent: #38bdf8;
+    --vue: #42b883;
+    --api: #f59e0b;
+    --browser: #8b5cf6;
+    --arrow: #64748b;
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    line-height: 1.8;
+    padding: 40px 24px;
+  }
+  .container { max-width: 1000px; margin:0 auto; }
+
+  h1 {
+    text-align: center;
+    font-size: 28px;
+    margin-bottom: 8px;
+    background: linear-gradient(135deg, var(--vue), var(--accent));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+  .subtitle { text-align: center; color: var(--muted); font-size: 14px; margin-bottom: 48px; }
+
+  /* ===== 流程图节点 ===== */
+  .flow { position: relative; padding-left: 56px; }
+  .flow::before {
+    content: "";
+    position: absolute;
+    left: 23px; top: 0; bottom: 0;
+    width: 2px;
+    background: var(--arrow);
+    border-radius: 1px;
+  }
+
+  .node {
+    position: relative;
+    margin-bottom: 8px;
+    padding: 20px 24px;
+    border-radius: 12px;
+    border: 1px solid var(--border);
+    transition: transform .15s, box-shadow .15s;
+  }
+  .node:hover { transform: translateX(4px); box-shadow: 0 4px 24px rgba(0,0,0,.3); }
+
+  .node::before {
+    content: "";
+    position: absolute;
+    left: -41px; top: 28px;
+    width: 12px; height: 12px;
+    border-radius: 50%;
+    border: 2px solid var(--arrow);
+    background: var(--bg);
+    z-index: 1;
+  }
+  .node.file-vue     { background: rgba(66,184,131,.08);  border-color: rgba(66,184,131,.3); }
+  .node.file-api     { background: rgba(245,158,11,.08);  border-color: rgba(245,158,11,.3); }
+  .node.file-app     { background: rgba(56,189,248,.08);  border-color: rgba(56,189,248,.3); }
+  .node.file-browser { background: rgba(139,92,246,.08);  border-color: rgba(139,92,246,.3); }
+
+  .node.file-vue::before     { border-color: var(--vue);     box-shadow: 0 0 8px rgba(66,184,131,.4); }
+  .node.file-api::before     { border-color: var(--api);     box-shadow: 0 0 8px rgba(245,158,11,.4); }
+  .node.file-app::before     { border-color: var(--accent);  box-shadow: 0 0 8px rgba(56,189,248,.4); }
+  .node.file-browser::before { border-color: var(--browser); box-shadow: 0 0 8px rgba(139,92,246,.4); }
+
+  .node-header {
+    display: flex; align-items: center; gap: 10px; margin-bottom: 10px;
+  }
+  .badge {
+    font-size: 11px; font-weight: 700; padding: 3px 10px; border-radius: 20px;
+    text-transform: uppercase; letter-spacing: .5px;
+  }
+  .badge-vue     { background: rgba(66,184,131,.2); color: var(--vue); }
+  .badge-api     { background: rgba(245,158,11,.2); color: var(--api); }
+  .badge-app     { background: rgba(56,189,248,.2); color: var(--accent); }
+  .badge-browser { background: rgba(139,92,246,.2); color: var(--browser); }
+
+  .file-path { font-size: 13px; color: var(--muted); font-family: "Cascadia Code", "Fira Code", monospace; }
+  .step-title { font-size: 16px; font-weight: 700; margin-bottom: 6px; }
+  .step-desc { font-size: 14px; color: var(--muted); }
+  .step-desc code {
+    background: rgba(255,255,255,.06); padding: 2px 6px; border-radius: 4px;
+    font-family: "Cascadia Code", "Fira Code", monospace; font-size: 13px;
+    color: var(--accent);
+  }
+
+  /* ===== 数据流向箭头 ===== */
+  .arrow-row {
+    display: flex; align-items: center; gap: 10px; margin: 2px 0 2px 56px;
+    padding: 6px 0;
+  }
+  .arrow-line { flex:1; height: 1px; background: var(--arrow); position:relative; }
+  .arrow-line::after {
+    content: "▼"; position: absolute; right: -4px; top: -9px;
+    font-size: 10px; color: var(--arrow);
+  }
+  .arrow-label {
+    font-size: 12px; color: var(--muted); white-space: nowrap; font-style: italic;
+  }
+
+  /* ===== 步骤编号 ===== */
+  .step-num {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 24px; height: 24px; border-radius: 50%;
+    background: rgba(255,255,255,.06); font-size: 12px; font-weight: 700;
+    color: var(--muted); margin-right: 8px; flex-shrink: 0;
+  }
+
+  /* ===== 关键概念卡片 ===== */
+  .concept-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; margin-top: 48px; }
+  .concept-card {
+    background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+    padding: 20px;
+  }
+  .concept-card h3 { font-size: 15px; margin-bottom: 8px; }
+  .concept-card p  { font-size: 13px; color: var(--muted); }
+  .concept-card .icon { font-size: 24px; margin-bottom: 8px; display: block; }
+
+  /* ===== 图例 ===== */
+  .legend { display: flex; gap: 24px; justify-content: center; margin-bottom: 40px; flex-wrap: wrap; }
+  .legend-item { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+  .legend-dot { width: 10px; height: 10px; border-radius: 50%; }
+  .legend-dot.vue     { background: var(--vue); }
+  .legend-dot.app     { background: var(--accent); }
+  .legend-dot.api     { background: var(--api); }
+  .legend-dot.browser { background: var(--browser); }
+
+  /* ===== 底部总结 ===== */
+  .summary { margin-top: 48px; padding: 24px; background: var(--card); border-radius: 12px; border: 1px solid var(--border); }
+  .summary h2 { font-size: 18px; margin-bottom: 12px; }
+  .summary ul { padding-left: 20px; color: var(--muted); font-size: 14px; }
+  .summary li { margin-bottom: 6px; }
+</style>
+</head>
+<body>
+<div class="container">
+
+  <h1>前端调用链路</h1>
+  <p class="subtitle">从用户按下 Enter 键 → Vue 组件响应 → API 请求 → 流式数据读取 → 界面逐字更新</p>
+
+  <!-- 图例 -->
+  <div class="legend">
+    <div class="legend-item"><span class="legend-dot vue"></span> Vue 组件</div>
+    <div class="legend-item"><span class="legend-dot app"></span> App.vue 根组件</div>
+    <div class="legend-item"><span class="legend-dot api"></span> API 请求层</div>
+    <div class="legend-item"><span class="legend-dot browser"></span> 浏览器内置 API</div>
+  </div>
+
+  <!-- ====== 流程图 ====== -->
+  <div class="flow">
+
+    <!-- Step 1: ChatArea -->
+    <div class="node file-vue">
+      <div class="node-header">
+        <span class="badge badge-vue">Vue 组件</span>
+        <span class="file-path">src/components/ChatArea.vue:120</span>
+      </div>
+      <div class="step-title"><span class="step-num">1</span>handleSend() — 捕获用户输入</div>
+      <div class="step-desc">
+        用户按下 <code>Enter</code> 键，触发 <code>@keydown.enter.exact.prevent="handleSend"</code>。<br>
+        取出 <code>inputText</code> 内容，通过 <code>emit("send", text)</code> 把消息文本传给父组件。
+      </div>
+    </div>
+
+    <div class="arrow-row"><div class="arrow-line"></div><span class="arrow-label">emit("send", text) — 子组件通知父组件</span></div>
+
+    <!-- Step 2: App.vue 接收 -->
+    <div class="node file-app">
+      <div class="node-header">
+        <span class="badge badge-app">根组件</span>
+        <span class="file-path">src/App.vue:97</span>
+      </div>
+      <div class="step-title"><span class="step-num">2</span>sendMessage(text) — 乐观更新 + 发起请求</div>
+      <div class="step-desc">
+        ① <strong>乐观更新</strong>：先把用户消息 <code>push</code> 进 <code>activeConversation.value.messages</code> 数组，界面立刻显示用户气泡，不等待后端确认。<br>
+        ② 设置 <code>isStreaming = true</code>，准备接收 AI 流式回复。<br>
+        ③ 调用 <code>sendMessageStream(id, text, callbacks)</code> 发起 HTTP 流式请求。
+      </div>
+    </div>
+
+    <div class="arrow-row"><div class="arrow-line"></div><span class="arrow-label">函数调用 — 传入三个回调: onDelta / onDone / onError</span></div>
+
+    <!-- Step 3: API 层 -->
+    <div class="node file-api">
+      <div class="node-header">
+        <span class="badge badge-api">API 层</span>
+        <span class="file-path">src/api/index.js:63</span>
+      </div>
+      <div class="step-title"><span class="step-num">3</span>sendMessageStream() — 发起 fetch + 创建 AbortController</div>
+      <div class="step-desc">
+        ① 创建 <code>AbortController</code>（用于用户点击"停止"时取消请求）。<br>
+        ② <code>fetch(POST /api/chat/{id}, { signal: controller.signal })</code> 发出 HTTP 请求。<br>
+        ③ 返回 <code>controller</code> 给调用方，让 App.vue 可以在需要时 <code>controller.abort()</code>。
+      </div>
+    </div>
+
+    <div class="arrow-row"><div class="arrow-line"></div><span class="arrow-label">HTTP POST → /api/chat/{id}  (经过 Vite 代理转发到 localhost:8000)</span></div>
+
+    <!-- Step 4: ReadableStream -->
+    <div class="node file-browser">
+      <div class="node-header">
+        <span class="badge badge-browser">浏览器 API</span>
+        <span class="file-path">src/api/index.js:77</span>
+      </div>
+      <div class="step-title"><span class="step-num">4</span>ReadableStream 逐块读取响应</div>
+      <div class="step-desc">
+        ① <code>response.body.getReader()</code> 获取流读取器。<br>
+        ② <code>reader.read()</code> 循环调用，每次返回 <code>{ done, value }</code>——done=false 时 value 是新到达的数据块。<br>
+        ③ <code>TextDecoder</code> 把二进制 Uint8Array 解码成字符串。<br>
+        ④ 按 <code>\n\n</code> 分割 SSE 事件，逐个解析 JSON。
+      </div>
+    </div>
+
+    <div class="arrow-row"><div class="arrow-line"></div><span class="arrow-label">每解析出一个 SSE 事件 →</span></div>
+
+    <!-- Step 5A: onDelta -->
+    <div class="node file-api">
+      <div class="node-header">
+        <span class="badge badge-api">回调</span>
+        <span class="file-path">src/api/index.js:94-95</span>
+      </div>
+      <div class="step-title"><span class="step-num">5a</span>type === "delta" → onDelta(chunk)</div>
+      <div class="step-desc">
+        解析到 <code>{"type":"delta","content":"你好"}</code>，调用 <code>onDelta("你好")</code>。<br>
+        → 回到 App.vue：<code>streamingContent.value += "你好"</code><br>
+        → Vue 响应式系统检测到 <code>streamingContent</code> 变化<br>
+        → 自动触发 ChatArea → MessageBubble 重新渲染<br>
+        → <strong>用户看到 AI 回复一个字一个字"打出来"</strong>
+      </div>
+    </div>
+
+    <div class="arrow-row"><div class="arrow-line"></div><span class="arrow-label">流数据传输中... delta 事件反复触发</span></div>
+
+    <!-- Step 5B: onDone -->
+    <div class="node file-app">
+      <div class="node-header">
+        <span class="badge badge-app">回调</span>
+        <span class="file-path">src/App.vue:116-122</span>
+      </div>
+      <div class="step-title"><span class="step-num">5b</span>type === "done" → onDone() — 流结束，固化消息</div>
+      <div class="step-desc">
+        ① <code>streamingContent.value = ""</code> 清空临时流式内容。<br>
+        ② <code>isStreaming.value = false</code> 恢复输入框可用。<br>
+        ③ <code>refreshConversation()</code> 重新请求 <code>GET /api/conversations/{id}</code>，拉回包含 AI 完整回复的对话数据。<br>
+        ④ 同步更新侧边栏的对话列表（标题和更新时间）。
+      </div>
+    </div>
+
+  </div><!-- /flow -->
+
+  <!-- ===== 核心概念 ===== -->
+  <h2 style="margin-top:48px; font-size:20px;">这条链路里的三个核心概念</h2>
+  <div class="concept-grid">
+
+    <div class="concept-card">
+      <span class="icon">📡</span>
+      <h3>乐观更新 (Optimistic UI)</h3>
+      <p>用户消息不等待后端保存成功就直接显示在界面上。如果后端失败了再回滚。这让交互感觉"秒回"，是现代 Web 应用的标配体验手段。项目里 App.vue:101 行就是——<code>push</code> 完直接显示，不等 HTTP 响应。</p>
+    </div>
+
+    <div class="concept-card">
+      <span class="icon">🔄</span>
+      <h3>Vue 响应式系统</h3>
+      <p><code>ref()</code> 包裹的值一旦被修改，所有用到它的 DOM 节点自动更新。你不需要手动 <code>document.getElementById().innerText = ...</code>——数据变了，界面自动跟着变。App.vue 里 <code>streamingContent</code> 每被追加一次，MessageBubble 就重渲染一次。</p>
+    </div>
+
+    <div class="concept-card">
+      <span class="icon">🧩</span>
+      <h3>组件通信：props ↓ / emits ↑</h3>
+      <p>父组件 (App.vue) 持有所有状态，通过 <code>props</code> 把数据传给子组件，子组件通过 <code>emits</code> 把事件通知父组件。数据永远单向流动，子组件绝不直接改父组件的数据——这是 Vue 最核心的设计原则。</p>
+    </div>
+
+    <div class="concept-card">
+      <span class="icon">🛑</span>
+      <h3>AbortController</h3>
+      <p>用户可以随时点"停止"按钮中断 AI 回复。这是通过 <code>AbortController.signal</code> 传给 fetch，调用 <code>controller.abort()</code> 即可取消正在进行的 HTTP 请求。如果不支持取消，用户关了页面请求还在跑，浪费服务器资源。</p>
+    </div>
+
+  </div>
+
+  <!-- ===== 总结 ===== -->
+  <div class="summary">
+    <h2>一句话总结前端链路</h2>
+    <ul>
+      <li><strong>用户按下 Enter</strong> → ChatArea 通知 App.vue</li>
+      <li><strong>App.vue</strong> 乐观更新 UI + 调用 sendMessageStream()</li>
+      <li><strong>API 层</strong> 发起 fetch，用 ReadableStream 逐块读 SSE 响应</li>
+      <li><strong>每读到一个 delta</strong> → onDelta 回调 → Vue 响应式更新 → 界面逐字显示</li>
+      <li><strong>读到 done</strong> → onDone 回调 → 固化消息，刷新对话，恢复正常状态</li>
+      <li><strong>用户点停止</strong> → AbortController.abort() → 请求中断 → 已有内容保留</li>
+    </ul>
+  </div>
+
+</div>
+</body>
+</html>

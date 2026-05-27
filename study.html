@@ -1,0 +1,956 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI Chat 全链路调用追踪 — 从前端点击到后端 LLM 响应</title>
+<style>
+  :root {
+    --bg: #0f172a;
+    --card: #1e293b;
+    --border: #334155;
+    --text: #e2e8f0;
+    --muted: #94a3b8;
+    --accent: #38bdf8;
+    --green: #4ade80;
+    --yellow: #facc15;
+    --red: #f87171;
+    --purple: #c084fc;
+    --orange: #fb923c;
+    --step-frontend: #2563eb;
+    --step-network: #7c3aed;
+    --step-backend: #059669;
+    --step-llm: #d97706;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.6;
+  }
+
+  .hero {
+    background: linear-gradient(135deg, #1e293b 0%, #0f172a 40%, #1a1a2e 100%);
+    border-bottom: 1px solid var(--border);
+    padding: 48px 24px;
+    text-align: center;
+  }
+  .hero h1 { font-size: 2.2rem; margin-bottom: 8px; }
+  .hero h1 span { color: var(--accent); }
+  .hero p { color: var(--muted); font-size: 1.05rem; max-width: 700px; margin: 0 auto; }
+
+  .container { max-width: 1200px; margin: 0 auto; padding: 32px 24px; }
+
+  /* Architecture Overview */
+  .arch-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 16px;
+    margin-bottom: 40px;
+  }
+  .arch-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 20px;
+    text-align: center;
+  }
+  .arch-card .icon { font-size: 2rem; margin-bottom: 8px; }
+  .arch-card h3 { font-size: 1rem; margin-bottom: 4px; }
+  .arch-card p { font-size: 0.85rem; color: var(--muted); }
+  .arch-card.frontend { border-top: 3px solid var(--step-frontend); }
+  .arch-card.backend { border-top: 3px solid var(--step-backend); }
+  .arch-card.database { border-top: 3px solid var(--green); }
+  .arch-card.llm { border-top: 3px solid var(--step-llm); }
+
+  /* Flow Section */
+  .section-title {
+    font-size: 1.5rem;
+    margin: 40px 0 20px;
+    padding-bottom: 8px;
+    border-bottom: 2px solid var(--border);
+  }
+  .section-title span { color: var(--accent); }
+
+  /* Timeline Flow */
+  .timeline { position: relative; padding-left: 40px; }
+  .timeline::before {
+    content: '';
+    position: absolute; left: 18px; top: 0; bottom: 0;
+    width: 3px;
+    background: linear-gradient(to bottom,
+      var(--step-frontend) 0%,
+      var(--step-frontend) 25%,
+      var(--step-network) 25%,
+      var(--step-network) 30%,
+      var(--step-backend) 30%,
+      var(--step-backend) 65%,
+      var(--step-llm) 65%,
+      var(--step-llm) 80%,
+      var(--step-backend) 80%,
+      var(--step-backend) 100%
+    );
+    border-radius: 2px;
+  }
+  .step {
+    position: relative;
+    margin-bottom: 28px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 20px 24px;
+    transition: transform 0.15s, box-shadow 0.15s;
+  }
+  .step:hover { transform: translateX(4px); box-shadow: 0 4px 20px rgba(0,0,0,0.4); }
+  .step::before {
+    content: '';
+    position: absolute; left: -28px; top: 24px;
+    width: 14px; height: 14px;
+    border-radius: 50%;
+    border: 3px solid var(--bg);
+    z-index: 1;
+  }
+  .step.s-frontend::before { background: var(--step-frontend); }
+  .step.s-network::before { background: var(--step-network); }
+  .step.s-backend::before { background: var(--step-backend); }
+  .step.s-llm::before { background: var(--step-llm); }
+
+  .step-header {
+    display: flex; align-items: center; gap: 10px; margin-bottom: 10px;
+  }
+  .step-num {
+    width: 28px; height: 28px;
+    border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-weight: 700; font-size: 0.85rem; color: #fff;
+    flex-shrink: 0;
+  }
+  .s-frontend .step-num { background: var(--step-frontend); }
+  .s-network .step-num { background: var(--step-network); }
+  .s-backend .step-num { background: var(--step-backend); }
+  .s-llm .step-num { background: var(--step-llm); }
+
+  .step-title { font-weight: 700; font-size: 1.05rem; }
+  .step-file {
+    font-size: 0.8rem; color: var(--muted);
+    margin-left: auto; font-family: 'Cascadia Code', 'Fira Code', monospace;
+  }
+
+  .step-desc { color: var(--muted); font-size: 0.9rem; margin-bottom: 10px; }
+
+  /* Code blocks */
+  .code-block {
+    background: #0d1117;
+    border: 1px solid #30363d;
+    border-radius: 8px;
+    overflow: hidden;
+    margin-top: 10px;
+  }
+  .code-block summary {
+    padding: 8px 14px;
+    cursor: pointer;
+    font-size: 0.85rem;
+    color: var(--accent);
+    user-select: none;
+    font-weight: 600;
+  }
+  .code-block summary:hover { background: #161b22; }
+  .code-block pre {
+    padding: 12px 16px;
+    overflow-x: auto;
+    font-family: 'Cascadia Code', 'Fira Code', 'Consolas', monospace;
+    font-size: 0.82rem;
+    line-height: 1.55;
+    margin: 0;
+    max-height: 360px;
+    overflow-y: auto;
+  }
+  .code-block pre code { color: #c9d1d9; }
+
+  /* Syntax highlighting classes */
+  .kw    { color: #ff7b72; } /* keyword */
+  .func  { color: #d2a8ff; } /* function name */
+  .str   { color: #a5d6ff; } /* string */
+  .num   { color: #79c0ff; } /* number */
+  .cmt   { color: #8b949e; } /* comment */
+  .cls   { color: #ffa657; } /* class */
+  .var   { color: #ffa657; } /* variable */
+  .dec   { color: #7ee787; } /* decorator */
+  .op    { color: #ff7b72; } /* operator */
+  .prop  { color: #79c0ff; } /* property access */
+  .params { color: #e2e8f0; }
+
+  /* Variable Flow Table */
+  .var-table {
+    width: 100%; border-collapse: collapse; margin-top: 12px;
+    font-size: 0.88rem;
+  }
+  .var-table th {
+    text-align: left; padding: 8px 12px;
+    background: #161b22; color: var(--muted);
+    font-weight: 600; font-size: 0.8rem;
+    text-transform: uppercase; letter-spacing: 0.5px;
+  }
+  .var-table td {
+    padding: 8px 12px; border-bottom: 1px solid var(--border);
+    vertical-align: top;
+  }
+  .var-table .var-name {
+    font-family: monospace; color: var(--accent); font-weight: 600;
+  }
+  .var-table .var-type {
+    display: inline-block; padding: 1px 6px;
+    background: #161b22; border-radius: 4px;
+    font-size: 0.75rem; color: var(--muted);
+  }
+
+  /* Summary Card */
+  .summary-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 14px; margin: 32px 0;
+  }
+  .summary-card {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 10px; padding: 18px; text-align: center;
+  }
+  .summary-card .stat { font-size: 2.2rem; font-weight: 700; }
+  .summary-card .stat.fe { color: var(--step-frontend); }
+  .summary-card .stat.be { color: var(--step-backend); }
+  .summary-card .stat.ll { color: var(--step-llm); }
+  .summary-card .label { color: var(--muted); font-size: 0.85rem; margin-top: 4px; }
+
+  /* Tabs */
+  .tab-bar { display: flex; gap: 4px; margin-bottom: 24px; border-bottom: 1px solid var(--border); }
+  .tab-btn {
+    padding: 10px 20px; background: transparent; border: none;
+    color: var(--muted); cursor: pointer; font-size: 0.95rem;
+    border-bottom: 2px solid transparent; transition: all 0.15s;
+  }
+  .tab-btn:hover { color: var(--text); }
+  .tab-btn.active { color: var(--accent); border-bottom-color: var(--accent); }
+  .tab-content { display: none; }
+  .tab-content.active { display: block; }
+
+  /* Legend */
+  .legend {
+    display: flex; gap: 20px; flex-wrap: wrap;
+    padding: 12px 18px; background: var(--card);
+    border: 1px solid var(--border); border-radius: 8px;
+    margin-bottom: 24px; font-size: 0.85rem;
+  }
+  .legend-item { display: flex; align-items: center; gap: 6px; }
+  .legend-dot { width: 10px; height: 10px; border-radius: 50%; }
+  .legend-dot.l-fe { background: var(--step-frontend); }
+  .legend-dot.l-be { background: var(--step-backend); }
+  .legend-dot.l-llm { background: var(--step-llm); }
+  .legend-dot.l-net { background: var(--step-network); }
+
+  @media (max-width: 768px) {
+    .hero h1 { font-size: 1.5rem; }
+    .timeline { padding-left: 30px; }
+    .step-header { flex-wrap: wrap; }
+    .step-file { margin-left: 0; width: 100%; }
+  }
+</style>
+</head>
+<body>
+
+<div class="hero">
+  <h1>AI Chat <span>全链路调用追踪</span></h1>
+  <p>
+    模拟用户输入 <code style="background:#1e293b;padding:2px 8px;border-radius:4px;">"你好，请介绍一下自己"</code>
+    并按下回车后的完整调用链路 —— 从前端 Vue 组件点击到后端 FastAPI 再到 LLM API 再返回前端渲染
+  </p>
+</div>
+
+<div class="container">
+
+<!-- ========== 架构概览 ========== -->
+<h2 class="section-title">项目架构概览</h2>
+<div class="arch-grid">
+  <div class="arch-card frontend">
+    <div class="icon">🖥️</div>
+    <h3>前端 — Vue 3 + Vite</h3>
+    <p>6 个文件 · ChatArea, Sidebar, MessageBubble 等组件 · 通过 fetch + SSE 流式接收 AI 回复</p>
+  </div>
+  <div class="arch-card backend">
+    <div class="icon">⚙️</div>
+    <h3>后端 — FastAPI (Python)</h3>
+    <p>Chat 路由 + Conversations CRUD 路由 · Pydantic Schema 校验 · 流式 SSE 响应</p>
+  </div>
+  <div class="arch-card database">
+    <div class="icon">🗄️</div>
+    <h3>数据库 — SQLite + SQLAlchemy ORM</h3>
+    <p>Conversation 表 · Message 表 · get_db 依赖注入管理会话生命周期</p>
+  </div>
+  <div class="arch-card llm">
+    <div class="icon">🤖</div>
+    <h3>LLM — OpenAI 兼容 API</h3>
+    <p>httpx AsyncClient 流式调用 · Bearer Token 认证 · SSE delta 逐块解析</p>
+  </div>
+</div>
+
+<!-- ========== 统计 ========== -->
+<div class="summary-grid">
+  <div class="summary-card"><div class="stat fe">22</div><div class="label">涉及函数/方法</div></div>
+  <div class="summary-card"><div class="stat be">12</div><div class="label">涉及文件</div></div>
+  <div class="summary-card"><div class="stat ll">30+</div><div class="label">关键变量流转</div></div>
+  <div class="summary-card"><div class="stat" style="color:var(--purple)">4</div><div class="label">层级跨越</div></div>
+</div>
+
+<!-- ========== Tab 切换 ========== -->
+<div class="tab-bar">
+  <button class="tab-btn active" onclick="switchTab('flow-send')">发送消息主流程</button>
+  <button class="tab-btn" onclick="switchTab('flow-create')">创建对话流程</button>
+  <button class="tab-btn" onclick="switchTab('flow-list')">加载对话列表 &amp; 详情</button>
+</div>
+
+<!-- ========== TAB 1: 发送消息主流程 ========== -->
+<div class="tab-content active" id="flow-send">
+<div class="legend">
+  <div class="legend-item"><span class="legend-dot l-fe"></span> 前端 (Vue/JS)</div>
+  <div class="legend-item"><span class="legend-dot l-net"></span> 网络传输 (HTTP/SSE)</div>
+  <div class="legend-item"><span class="legend-dot l-be"></span> 后端 (FastAPI Python)</div>
+  <div class="legend-item"><span class="legend-dot l-llm"></span> LLM API (第三方)</div>
+</div>
+
+<div class="timeline">
+
+<!-- Step 1 -->
+<div class="step s-frontend">
+  <div class="step-header">
+    <span class="step-num">1</span>
+    <span class="step-title">用户在 ChatArea 输入框按下 Enter</span>
+    <span class="step-file">ChatArea.vue:113</span>
+  </div>
+  <div class="step-desc">用户输入文本 → 触发 <strong>@keydown.enter</strong> 事件 → 调用 <code style="color:var(--accent)">handleSend()</code></div>
+  <details class="code-block">
+    <summary>查看代码</summary>
+    <pre><code><span class="cmt">// 📍 ChatArea.vue:81-122</span>
+<span class="cmt">// ===== 状态变量 =====</span>
+<span class="kw">const</span> <span class="var">inputText</span> = <span class="func">ref</span>(<span class="str">""</span>);      <span class="cmt">// 👤 用户输入的文本内容</span>
+<span class="kw">const</span> <span class="var">inputRef</span>  = <span class="func">ref</span>(<span class="num">null</span>);    <span class="cmt">// 📌 textarea DOM 元素引用</span>
+
+<span class="cmt">// ===== 事件处理 =====</span>
+<span class="kw">function</span> <span class="func">handleSend</span>() {
+  <span class="kw">const</span> <span class="var">text</span> = <span class="var">inputText</span>.value.<span class="func">trim</span>();
+  <span class="kw">if</span> (!<span class="var">text</span> || <span class="var">props</span>.<span class="prop">isStreaming</span>) <span class="kw">return</span>;  <span class="cmt">// 空消息或正在流式中则忽略</span>
+  <span class="func">emit</span>(<span class="str">"send"</span>, <span class="var">text</span>);      <span class="cmt">// 🔥 关键：通过 emit 把 text 传递给父组件 App.vue</span>
+  <span class="var">inputText</span>.value = <span class="str">""</span>;        <span class="cmt">// 清空输入框</span>
+}</code></pre>
+  </details>
+  <div style="margin-top:10px;font-size:0.85rem;color:var(--muted);">
+    🔄 <strong>流转变量:</strong>
+    <span style="color:var(--accent)">inputText.value</span> →
+    <span style="color:var(--yellow)">text</span> →
+    <span style="color:var(--green)">emit("send", text)</span>
+  </div>
+</div>
+
+<!-- Step 2 -->
+<div class="step s-frontend">
+  <div class="step-header">
+    <span class="step-num">2</span>
+    <span class="step-title">App.vue 接收 emit 并调用 sendMessage</span>
+    <span class="step-file">App.vue:31 → App.vue:97</span>
+  </div>
+  <div class="step-desc">模板中 <code>@send="sendMessage"</code> 绑定了 emit → sendMessage 收到用户文本 → 乐观更新 UI → 发起流式请求</div>
+  <details class="code-block">
+    <summary>查看代码</summary>
+    <pre><code><span class="cmt">// 📍 App.vue:25-33 (模板)</span>
+<span class="dec">&lt;ChatArea</span>
+  <span class="prop">:conversation</span>=<span class="str">"activeConversation"</span>    <span class="cmt">← 当前对话对象</span>
+  <span class="prop">:streamingContent</span>=<span class="str">"streamingContent"</span>  <span class="cmt">← AI 流式输出中的临时内容</span>
+  <span class="prop">:isStreaming</span>=<span class="str">"isStreaming"</span>          <span class="cmt">← 是否正在等待 AI 回复</span>
+  <span class="prop">@send</span>=<span class="str">"sendMessage"</span>              <span class="cmt">← 🔥 子 emit → 父函数</span>
+  <span class="prop">@stop</span>=<span class="str">"stopStreaming"</span>
+<span class="dec">/&gt;</span>
+
+<span class="cmt">// 📍 App.vue:51-58 (状态定义)</span>
+<span class="kw">const</span> <span class="var">conversations</span>      = <span class="func">ref</span>([]);      <span class="cmt">// 📋 对话列表（侧边栏）</span>
+<span class="kw">const</span> <span class="var">activeId</span>           = <span class="func">ref</span>(<span class="num">null</span>);   <span class="cmt">// 🆔 当前选中的对话 ID</span>
+<span class="kw">const</span> <span class="var">activeConversation</span> = <span class="func">ref</span>(<span class="num">null</span>);   <span class="cmt">// 💬 当前对话详情（含 messages 数组）</span>
+<span class="kw">const</span> <span class="var">streamingContent</span>   = <span class="func">ref</span>(<span class="str">""</span>);      <span class="cmt">// ⏳ AI 逐字输出的临时文本</span>
+<span class="kw">const</span> <span class="var">isStreaming</span>        = <span class="func">ref</span>(<span class="num">false</span>);   <span class="cmt">// 🚦 流式状态锁</span>
+<span class="kw">let</span>   <span class="var">streamController</span>   = <span class="num">null</span>;         <span class="cmt">// 🛑 取消令牌</span>
+
+<span class="cmt">// 📍 App.vue:97-132</span>
+<span class="kw">async function</span> <span class="func">sendMessage</span>(<span class="params">text</span>) {
+  <span class="kw">if</span> (!<span class="var">text</span>.<span class="func">trim</span>() || <span class="var">isStreaming</span>.value) <span class="kw">return</span>;
+
+  <span class="cmt">// 🎨 乐观更新：立刻把用户消息显示在界面上</span>
+  <span class="kw">const</span> <span class="var">fakeId</span> = <span class="func">Date</span>.<span class="func">now</span>();
+  <span class="var">activeConversation</span>.value.<span class="prop">messages</span>.<span class="func">push</span>({
+    <span class="prop">id</span>: <span class="var">fakeId</span>,
+    <span class="prop">role</span>: <span class="str">"user"</span>,
+    <span class="prop">content</span>: <span class="var">text</span>,
+  });
+
+  <span class="var">isStreaming</span>.value = <span class="num">true</span>;       <span class="cmt">// 🔒 加锁，禁用输入</span>
+  <span class="var">streamingContent</span>.value = <span class="str">""</span>;   <span class="cmt">// 🧹 清空上一轮的流式缓存</span>
+
+  <span class="cmt">// 🔥🔥🔥 发起流式请求，传入三个回调</span>
+  <span class="var">streamController</span> = <span class="func">sendMessageStream</span>(<span class="var">activeId</span>.value, <span class="var">text</span>, {
+    <span class="func">onDelta</span>(<span class="params">chunk</span>) {
+      <span class="var">streamingContent</span>.value += <span class="var">chunk</span>;     <span class="cmt">// 逐字追加到界面</span>
+    },
+    <span class="func">onDone</span>() {
+      <span class="var">streamingContent</span>.value = <span class="str">""</span>;        <span class="cmt">// 清空临时内容</span>
+      <span class="var">isStreaming</span>.value = <span class="num">false</span>;            <span class="cmt">// 🔓 解锁</span>
+      <span class="var">streamController</span> = <span class="num">null</span>;
+      <span class="func">refreshConversation</span>();               <span class="cmt">// 🔄 重新加载对话（获取服务端真实 ID）</span>
+    },
+    <span class="func">onError</span>(<span class="params">errMsg</span>) {
+      <span class="func">alert</span>(<span class="str">"发送失败: "</span> + <span class="var">errMsg</span>);
+      <span class="func">refreshConversation</span>();               <span class="cmt">// 🔄 刷新以移除失败的消息</span>
+    },
+  });
+}</code></pre>
+  </details>
+  <div style="margin-top:10px;font-size:0.85rem;color:var(--muted);">
+    🔄 <strong>流转变量:</strong>
+    <span style="color:var(--yellow)">text</span> →
+    <span style="color:var(--accent)">activeId.value</span> (对话ID) →
+    <span style="color:var(--green)">sendMessageStream(id, text, callbacks)</span>
+  </div>
+</div>
+
+<!-- Step 3 -->
+<div class="step s-network">
+  <div class="step-header">
+    <span class="step-num">3</span>
+    <span class="step-title">前端 API 层发起 HTTP POST + SSE 流式读取</span>
+    <span class="step-file">api/index.js:63</span>
+  </div>
+  <div class="step-desc">sendMessageStream 构造 fetch 请求 → 通过 ReadableStream 逐块读取 SSE → 根据 data.type 分发回调</div>
+  <details class="code-block">
+    <summary>查看代码</summary>
+    <pre><code><span class="cmt">// 📍 frontend/src/api/index.js:10, 63-115</span>
+<span class="kw">const</span> <span class="var">BASE</span> = <span class="str">"/api"</span>;
+
+<span class="kw">export function</span> <span class="func">sendMessageStream</span>(<span class="params">conversationId, content, { onDelta, onDone, onError }</span>) {
+  <span class="kw">const</span> <span class="var">controller</span> = <span class="kw">new</span> <span class="cls">AbortController</span>();  <span class="cmt">// 🛑 用于 stopStreaming 取消请求</span>
+
+  <span class="func">fetch</span>(<span class="str">`<span class="var">${BASE}</span>/chat/<span class="var">${conversationId}</span>`</span>, {
+    <span class="prop">method</span>: <span class="str">"POST"</span>,
+    <span class="prop">headers</span>: { <span class="str">"Content-Type"</span>: <span class="str">"application/json"</span> },
+    <span class="prop">body</span>: <span class="func">JSON</span>.<span class="func">stringify</span>({ <span class="prop">content</span> }),  <span class="cmt">// ← {"content": "你好，请介绍一下自己"}</span>
+    <span class="prop">signal</span>: <span class="var">controller</span>.<span class="prop">signal</span>,
+  })
+    .<span class="func">then</span>(<span class="kw">async</span> (<span class="params">response</span>) => {
+      <span class="kw">const</span> <span class="var">reader</span>   = <span class="var">response</span>.<span class="prop">body</span>.<span class="func">getReader</span>();  <span class="cmt">// 📖 ReadableStream 读取器</span>
+      <span class="kw">const</span> <span class="var">decoder</span> = <span class="kw">new</span> <span class="cls">TextDecoder</span>();          <span class="cmt">// 🔡 字节 → 文本 解码器</span>
+      <span class="kw">let</span> <span class="var">buffer</span> = <span class="str">""</span>;                      <span class="cmt">// 📦 缓冲区：处理不完整的 SSE 帧</span>
+
+      <span class="kw">while</span> (<span class="num">true</span>) {
+        <span class="kw">const</span> { <span class="prop">done</span>, <span class="prop">value</span> } = <span class="kw">await</span> <span class="var">reader</span>.<span class="func">read</span>();  <span class="cmt">// 🔄 逐个 chunk 读取</span>
+        <span class="kw">if</span> (<span class="prop">done</span>) <span class="kw">break</span>;
+
+        <span class="var">buffer</span> += <span class="var">decoder</span>.<span class="func">decode</span>(<span class="var">value</span>, { <span class="prop">stream</span>: <span class="num">true</span> });
+        <span class="kw">const</span> <span class="var">parts</span> = <span class="var">buffer</span>.<span class="func">split</span>(<span class="str">"\n\n"</span>);       <span class="cmt">// SSE 事件以双换行分隔</span>
+        <span class="var">buffer</span> = <span class="var">parts</span>.<span class="func">pop</span>();                    <span class="cmt">// 最后一个可能不完整，留着</span>
+
+        <span class="kw">for</span> (<span class="kw">const</span> <span class="var">part</span> <span class="kw">of</span> <span class="var">parts</span>) {
+          <span class="kw">if</span> (<span class="var">part</span>.<span class="func">startsWith</span>(<span class="str">"data: "</span>)) {
+            <span class="kw">const</span> <span class="var">data</span> = <span class="func">JSON</span>.<span class="func">parse</span>(<span class="var">part</span>.<span class="func">slice</span>(<span class="num">6</span>));
+            <span class="kw">if</span> (<span class="var">data</span>.<span class="prop">type</span> === <span class="str">"delta"</span>)      <span class="func">onDelta</span>(<span class="var">data</span>.<span class="prop">content</span>);    <span class="cmt">// → 前端渲染文字</span>
+            <span class="kw">else if</span> (<span class="var">data</span>.<span class="prop">type</span> === <span class="str">"done"</span>)  <span class="func">onDone</span>(<span class="var">data</span>.<span class="prop">message_id</span>);  <span class="cmt">// → 标记完成</span>
+            <span class="kw">else if</span> (<span class="var">data</span>.<span class="prop">type</span> === <span class="str">"error"</span>) <span class="func">onError</span>(<span class="var">data</span>.<span class="prop">message</span>);    <span class="cmt">// → 错误处理</span>
+          }
+        }
+      }
+    });
+  <span class="kw">return</span> <span class="var">controller</span>;   <span class="cmt">// ← 返回给调用方用于 abort()</span>
+}</code></pre>
+  </details>
+  <div style="margin-top:10px;font-size:0.85rem;color:var(--muted);">
+    🔄 <strong>流转变量:</strong>
+    <span style="color:var(--accent)">conversationId</span> →
+    <span style="color:var(--yellow)">content</span> (请求体) →
+    <span style="color:var(--green)">HTTP POST /api/chat/{id}</span> →
+    <span style="color:var(--purple)">SSE data.type: "delta" | "done" | "error"</span>
+  </div>
+</div>
+
+<!-- Step 4 -->
+<div class="step s-backend">
+  <div class="step-header">
+    <span class="step-num">4</span>
+    <span class="step-title">FastAPI 路由匹配 → chat() 接收请求</span>
+    <span class="step-file">routers/chat.py:29</span>
+  </div>
+  <div class="step-desc"><code>POST /api/chat/{conversation_id}</code> → FastAPI 自动将 URL 中的 conversation_id 转为 int、请求体 JSON 转为 ChatRequest 对象、Depends(get_db) 注入数据库会话</div>
+  <details class="code-block">
+    <summary>查看代码</summary>
+    <pre><code><span class="cmt"># 📍 backend/app/routers/chat.py:28-54</span>
+<span class="dec">@router</span>.<span class="func">post</span>(<span class="str">"/{conversation_id}"</span>)
+<span class="kw">async</span> <span class="kw">def</span> <span class="func">chat</span>(
+    <span class="var">conversation_id</span>: <span class="cls">int</span>,                    <span class="cmt"># ← URL 路径参数，如 /api/chat/42</span>
+    <span class="var">body</span>: <span class="cls">ChatRequest</span>,                         <span class="cmt"># ← 请求体 → {"content": "你好..."}</span>
+    <span class="var">db</span>: <span class="cls">Session</span> = <span class="func">Depends</span>(<span class="var">get_db</span>),           <span class="cmt"># ← 依赖注入：自动获取数据库会话</span>
+):
+    <span class="cmt"># ① 查找对话 —— SQLAlchemy ORM 查询</span>
+    <span class="var">conversation</span> = <span class="var">db</span>.<span class="func">query</span>(<span class="cls">Conversation</span>)
+                        .<span class="func">filter</span>(<span class="cls">Conversation</span>.<span class="prop">id</span> == <span class="var">conversation_id</span>)
+                        .<span class="func">first</span>()
+    <span class="kw">if</span> <span class="kw">not</span> <span class="var">conversation</span>:
+        <span class="kw">raise</span> <span class="cls">HTTPException</span>(<span class="var">status_code</span>=<span class="num">404</span>, <span class="var">detail</span>=<span class="str">"对话不存在"</span>)
+
+    <span class="cmt"># ② 立即保存用户消息到数据库</span>
+    <span class="var">user_msg</span> = <span class="cls">Message</span>(
+        <span class="var">conversation_id</span>=<span class="var">conversation_id</span>,
+        <span class="var">role</span>=<span class="str">"user"</span>,
+        <span class="var">content</span>=<span class="var">body</span>.<span class="prop">content</span>,              <span class="cmt"># ← "你好，请介绍一下自己"</span>
+    )
+    <span class="var">db</span>.<span class="func">add</span>(<span class="var">user_msg</span>)
+    <span class="var">db</span>.<span class="func">commit</span>()                         <span class="cmt"># 💾 写入数据库</span>
+
+    <span class="cmt"># ③ 构建 LLM 消息列表</span>
+    <span class="var">llm_messages</span> = []
+    <span class="kw">if</span> <span class="var">conversation</span>.<span class="prop">system_prompt</span>:       <span class="cmt"># ← 如果有系统提示词</span>
+        <span class="var">llm_messages</span>.<span class="func">append</span>({<span class="str">"role"</span>: <span class="str">"system"</span>, <span class="str">"content"</span>: <span class="var">conversation</span>.<span class="prop">system_prompt</span>})
+    <span class="var">history</span> = (
+        <span class="var">db</span>.<span class="func">query</span>(<span class="cls">Message</span>)
+          .<span class="func">filter</span>(<span class="cls">Message</span>.<span class="prop">conversation_id</span> == <span class="var">conversation_id</span>)
+          .<span class="func">order_by</span>(<span class="cls">Message</span>.<span class="prop">created_at</span>.<span class="func">asc</span>())
+          .<span class="func">all</span>()
+    )
+    <span class="kw">for</span> <span class="var">msg</span> <span class="kw">in</span> <span class="var">history</span>:
+        <span class="var">llm_messages</span>.<span class="func">append</span>({<span class="str">"role"</span>: <span class="var">msg</span>.<span class="prop">role</span>, <span class="str">"content"</span>: <span class="var">msg</span>.<span class="prop">content</span>})</code></pre>
+  </details>
+  <div style="margin-top:10px;font-size:0.85rem;color:var(--muted);">
+    🔄 <strong>流转变量:</strong>
+    <span style="color:var(--accent)">conversation_id</span> (请求路径) →
+    <span style="color:var(--yellow)">body.content</span> (Pydantic ChatRequest) →
+    <span style="color:var(--green)">user_msg</span> (Message ORM 对象) →
+    <span style="color:var(--purple)">llm_messages</span> (list[dict])
+  </div>
+</div>
+
+<!-- Step 5 -->
+<div class="step s-backend">
+  <div class="step-header">
+    <span class="step-num">5</span>
+    <span class="step-title">内部函数 generate() 异步生成器 → 流式调用 LLM</span>
+    <span class="step-file">routers/chat.py:71 → services/llm.py:28</span>
+  </div>
+  <div class="step-desc">generate() 是 async generator → 逐个 await 来自 chat_stream 的文本块 → 每个块包装成 SSE 格式 yield 出去 → 流结束后保存 AI 消息到数据库</div>
+  <details class="code-block">
+    <summary>查看代码</summary>
+    <pre><code><span class="cmt"># 📍 backend/app/routers/chat.py:71-91</span>
+<span class="kw">async</span> <span class="kw">def</span> <span class="func">generate</span>():                           <span class="cmt"># ⚡ 这是一个异步生成器函数</span>
+    <span class="var">full_content</span> = <span class="str">""</span>                            <span class="cmt"># 📝 累积AI的完整回复</span>
+    <span class="kw">try</span>:
+        <span class="kw">async</span> <span class="kw">for</span> <span class="var">chunk</span> <span class="kw">in</span> <span class="func">chat_stream</span>(<span class="var">llm_messages</span>):  <span class="cmt"># 🔥 调用 LLM 服务</span>
+            <span class="var">full_content</span> += <span class="var">chunk</span>                     <span class="cmt"># 累积文本</span>
+            <span class="kw">yield</span> <span class="func">_make_sse</span>({<span class="str">"type"</span>: <span class="str">"delta"</span>, <span class="str">"content"</span>: <span class="var">chunk</span>})
+                                                    <span class="cmt"># ↑ 立刻把这一小块文本发送给前端</span>
+        <span class="cmt"># ✅ 流结束 → 保存 AI 回复到数据库</span>
+        <span class="var">assistant_msg</span> = <span class="cls">Message</span>(
+            <span class="var">conversation_id</span>=<span class="var">conversation_id</span>,
+            <span class="var">role</span>=<span class="str">"assistant"</span>,
+            <span class="var">content</span>=<span class="var">full_content</span>,                  <span class="cmt"># ← 完整 AI 回复</span>
+        )
+        <span class="var">db</span>.<span class="func">add</span>(<span class="var">assistant_msg</span>)
+        <span class="var">db</span>.<span class="func">commit</span>()
+        <span class="var">db</span>.<span class="func">refresh</span>(<span class="var">assistant_msg</span>)
+        <span class="kw">yield</span> <span class="func">_make_sse</span>({<span class="str">"type"</span>: <span class="str">"done"</span>, <span class="str">"message_id"</span>: <span class="var">assistant_msg</span>.<span class="prop">id</span>})
+    <span class="kw">except</span> <span class="cls">Exception</span> <span class="kw">as</span> <span class="var">e</span>:
+        <span class="kw">yield</span> <span class="func">_make_sse</span>({<span class="str">"type"</span>: <span class="str">"error"</span>, <span class="str">"message"</span>: <span class="func">str</span>(<span class="var">e</span>)})
+
+<span class="cmt"># 📍 78行：StreamingResponse 包装 generate() 生成器</span>
+<span class="kw">return</span> <span class="cls">StreamingResponse</span>(
+    <span class="func">generate</span>(),                                  <span class="cmt"># ← 异步生成器</span>
+    <span class="var">media_type</span>=<span class="str">"text/event-stream"</span>,              <span class="cmt"># ← SSE 协议</span>
+    <span class="var">headers</span>={
+        <span class="str">"Cache-Control"</span>: <span class="str">"no-cache"</span>,             <span class="cmt"># 不缓存流</span>
+        <span class="str">"X-Accel-Buffering"</span>: <span class="str">"no"</span>,              <span class="cmt"># 禁用 nginx 缓冲</span>
+    },
+)</code></pre>
+  </details>
+  <div style="margin-top:10px;font-size:0.85rem;color:var(--muted);">
+    🔄 <strong>流转变量:</strong>
+    <span style="color:var(--accent)">llm_messages</span> →
+    <span style="color:var(--yellow)">chat_stream(llm_messages)</span> →
+    <span style="color:var(--green)">chunk</span> (每个文本块) →
+    <span style="color:var(--purple)">full_content</span> (累积) →
+    <span style="color:var(--red)">_make_sse(dict)</span> →
+    <span style="color:var(--accent)">assistant_msg</span> (Message ORM)
+  </div>
+</div>
+
+<!-- Step 6 -->
+<div class="step s-llm">
+  <div class="step-header">
+    <span class="step-num">6</span>
+    <span class="step-title">chat_stream → 调用 LLM API (OpenAI 兼容接口)</span>
+    <span class="step-file">services/llm.py:28</span>
+  </div>
+  <div class="step-desc">_build_client() 创建带认证的 httpx 客户端 → 发送 POST 请求到 LLM → 逐行解析 SSE 响应提取 delta 文本</div>
+  <details class="code-block">
+    <summary>查看代码</summary>
+    <pre><code><span class="cmt"># 📍 backend/app/services/llm.py:16-70</span>
+
+<span class="cmt"># ===== 辅助函数：创建 HTTP 客户端 =====</span>
+<span class="kw">def</span> <span class="func">_build_client</span>() -> <span class="cls">httpx.AsyncClient</span>:
+    <span class="kw">return</span> <span class="cls">httpx.AsyncClient</span>(
+        <span class="var">base_url</span>=<span class="var">settings</span>.<span class="prop">llm_base_url</span>,          <span class="cmt"># ← https://api.openai.com/v1</span>
+        <span class="var">headers</span>={
+            <span class="str">"Authorization"</span>: <span class="str">f"Bearer <span class="var">{settings.llm_api_key}</span>"</span>,
+            <span class="str">"Content-Type"</span>: <span class="str">"application/json"</span>,
+        },
+        <span class="var">timeout</span>=<span class="num">60.0</span>,   <span class="cmt"># ← LLM 可能较慢，给 60 秒超时</span>
+    )
+
+<span class="cmt"># ===== 主函数：流式调用 LLM =====</span>
+<span class="kw">async</span> <span class="kw">def</span> <span class="func">chat_stream</span>(<span class="var">messages</span>: <span class="cls">list</span>[<span class="cls">dict</span>[<span class="cls">str</span>, <span class="cls">str</span>]]):
+    <span class="var">client</span> = <span class="func">_build_client</span>()
+    <span class="kw">try</span>:
+        <span class="kw">async</span> <span class="kw">with</span> <span class="var">client</span>.<span class="func">stream</span>(                     <span class="cmt"># httpx 流式请求</span>
+            <span class="str">"POST"</span>,
+            <span class="str">"/chat/completions"</span>,
+            <span class="var">json</span>={
+                <span class="str">"model"</span>: <span class="var">settings</span>.<span class="prop">llm_model</span>,          <span class="cmt"># ← "gpt-4o-mini"</span>
+                <span class="str">"messages"</span>: <span class="var">messages</span>,                   <span class="cmt"># ← 构建好的消息列表</span>
+                <span class="str">"stream"</span>: <span class="num">True</span>,                        <span class="cmt"># ← 开启流式模式</span>
+            },
+        ) <span class="kw">as</span> <span class="var">response</span>:
+            <span class="var">response</span>.<span class="func">raise_for_status</span>()
+
+            <span class="kw">async</span> <span class="kw">for</span> <span class="var">line</span> <span class="kw">in</span> <span class="var">response</span>.<span class="func">aiter_lines</span>():  <span class="cmt"># 🔄 逐行读取 SSE</span>
+                <span class="kw">if</span> <span class="var">line</span>.<span class="func">startswith</span>(<span class="str">"data: "</span>):
+                    <span class="var">data</span> = <span class="var">line</span>[<span class="num">6</span>:]                  <span class="cmt"># 去掉 "data: " 前缀</span>
+                    <span class="kw">if</span> <span class="var">data</span> == <span class="str">"[DONE]"</span>:
+                        <span class="kw">break</span>                          <span class="cmt"># ← LLM 发送结束信号</span>
+
+                    <span class="kw">import</span> <span class="kw">json</span>
+                    <span class="kw">try</span>:
+                        <span class="var">chunk</span> = <span class="func">json</span>.<span class="func">loads</span>(<span class="var">data</span>)
+                        <span class="var">delta</span> = <span class="var">chunk</span>.<span class="func">get</span>(<span class="str">"choices"</span>, [{}])[<span class="num">0</span>].<span class="func">get</span>(<span class="str">"delta"</span>, {})
+                        <span class="var">content</span> = <span class="var">delta</span>.<span class="func">get</span>(<span class="str">"content"</span>, <span class="str">""</span>)
+                        <span class="kw">if</span> <span class="var">content</span>:
+                            <span class="kw">yield</span> <span class="var">content</span>   <span class="cmt"># 🔥 yield 给 generate()</span>
+                    <span class="kw">except</span> <span class="cls">json.JSONDecodeError</span>:
+                        <span class="kw">continue</span>
+    <span class="kw">finally</span>:
+        <span class="kw">await</span> <span class="var">client</span>.<span class="func">aclose</span>()                     <span class="cmt"># 🧹 确保关闭连接</span></code></pre>
+  </details>
+  <div style="margin-top:10px;font-size:0.85rem;color:var(--muted);">
+    🔄 <strong>流转变量:</strong>
+    <span style="color:var(--accent)">messages</span> (OpenAI 格式) →
+    <span style="color:var(--yellow)">settings.llm_model</span> (gpt-4o-mini) →
+    <span style="color:var(--green)">line</span> → <span style="color:var(--purple)">data</span> →
+    <span style="color:var(--red)">chunk.choices[0].delta.content</span> →
+    <span style="color:var(--accent)">yield content</span>
+  </div>
+</div>
+
+<!-- Step 7 -->
+<div class="step s-backend">
+  <div class="step-header">
+    <span class="step-num">7</span>
+    <span class="step-title">SSE 数据逐块返回前端 → onDelta 回调触发 → 界面逐字更新</span>
+    <span class="step-file">chat.py:76 → api/index.js:94 → App.vue:113</span>
+  </div>
+  <div class="step-desc">每个 chunk 都经历: Python yield → FastAPI StreamingResponse → HTTP TCP → 浏览器 ReadableStream → onDelta(chunk) → streamingContent.value += chunk → Vue 响应式渲染</div>
+  <details class="code-block">
+    <summary>查看完整数据流向</summary>
+    <pre><code><span class="cmt"># ===== 后端 (Python) =====</span>
+<span class="kw">yield</span> <span class="str">'data: {"type": "delta", "content": "你好"}\n\n'</span>
+<span class="kw">yield</span> <span class="str">'data: {"type": "delta", "content": "！我"}\n\n'</span>
+<span class="kw">yield</span> <span class="str">'data: {"type": "delta", "content": "是"}\n\n'</span>
+<span class="cmt"># ... 更多 chunk ...</span>
+<span class="kw">yield</span> <span class="str">'data: {"type": "done", "message_id": 42}\n\n'</span>
+
+<span class="cmt"># ===== 前端 (JS) 逐个处理 =====</span>
+<span class="cmt">// SSE chunk 1: data: {"type":"delta","content":"你好"}</span>
+<span class="func">onDelta</span>(<span class="str">"你好"</span>)
+<span class="cmt">// → App.vue: streamingContent.value += "你好"</span>
+<span class="cmt">// → ChatArea.vue 模板中显示 {{ streamingContent }}</span>
+
+<span class="cmt">// SSE chunk 2: data: {"type":"delta","content":"！我"}</span>
+<span class="func">onDelta</span>(<span class="str">"！我"</span>)
+<span class="cmt">// → streamingContent.value = "你好！我"</span>
+
+<span class="cmt">// SSE chunk 3: data: {"type":"delta","content":"是"}</span>
+<span class="func">onDelta</span>(<span class="str">"是"</span>)
+<span class="cmt">// → streamingContent.value = "你好！我是"</span>
+
+<span class="cmt">// ... 用户看到文字逐字出现 ...</span>
+
+<span class="cmt">// SSE final: data: {"type":"done","message_id":42}</span>
+<span class="func">onDone</span>(<span class="num">42</span>)
+<span class="cmt">// → streamingContent.value = ""</span>
+<span class="cmt">// → isStreaming.value = false</span>
+<span class="cmt">// → refreshConversation() → 重新 fetch 获取完整消息列表</span></code></pre>
+  </details>
+  <div style="margin-top:10px;font-size:0.85rem;color:var(--muted);">
+    🔄 <strong>流转变量:</strong>
+    <span style="color:var(--accent)">yield SSE string</span> → HTTP 传输 →
+    <span style="color:var(--yellow)">reader.read()</span> →
+    <span style="color:var(--green)">buffer → parts → JSON.parse</span> →
+    <span style="color:var(--purple)">data.content → onDelta(chunk)</span> →
+    <span style="color:var(--red)">streamingContent.value += chunk</span> →
+    <span style="color:var(--accent)">Vue 响应式渲染到 DOM</span>
+  </div>
+</div>
+
+<!-- Step 8 -->
+<div class="step s-frontend">
+  <div class="step-header">
+    <span class="step-num">8</span>
+    <span class="step-title">流结束 → refreshConversation() 重新加载对话</span>
+    <span class="step-file">App.vue:151 → api/index.js:30 → conversations.py:53</span>
+  </div>
+  <div class="step-desc">onDone 回调触发 → refreshConversation() → fetchConversation(id) 从后端获取包含真实 message_id 的完整数据</div>
+  <details class="code-block">
+    <summary>查看代码</summary>
+    <pre><code><span class="cmt">// 📍 App.vue:151-163</span>
+<span class="kw">async function</span> <span class="func">refreshConversation</span>() {
+  <span class="kw">if</span> (<span class="var">activeId</span>.value) {
+    <span class="var">activeConversation</span>.value = <span class="kw">await</span> <span class="func">fetchConversation</span>(<span class="var">activeId</span>.value);
+    <span class="cmt">// 同步更新侧边栏列表</span>
+    <span class="kw">const</span> <span class="var">idx</span> = <span class="var">conversations</span>.value.<span class="func">findIndex</span>(<span class="var">c</span> => <span class="var">c</span>.<span class="prop">id</span> === <span class="var">activeId</span>.value);
+    <span class="kw">if</span> (<span class="var">idx</span> >= <span class="num">0</span>) {
+      <span class="var">conversations</span>.value[<span class="var">idx</span>] = {
+        ...<span class="var">conversations</span>.value[<span class="var">idx</span>],
+        <span class="prop">title</span>: <span class="var">activeConversation</span>.value.<span class="prop">title</span>,
+        <span class="prop">updated_at</span>: <span class="var">activeConversation</span>.value.<span class="prop">updated_at</span>,
+      };
+    }
+  }
+}
+
+<span class="cmt">// 📍 api/index.js:30-34</span>
+<span class="kw">export async function</span> <span class="func">fetchConversation</span>(<span class="params">id</span>) {
+  <span class="kw">const</span> <span class="var">res</span> = <span class="kw">await</span> <span class="func">fetch</span>(<span class="str">`<span class="var">${BASE}</span>/conversations/<span class="var">${id}</span>`</span>);
+  <span class="kw">return</span> <span class="var">res</span>.<span class="func">json</span>();   <span class="cmt">// → ConversationDetail (含 messages 列表)</span>
+}
+
+<span class="cmt"># 📍 后端 conversations.py:53-63</span>
+<span class="dec">@router</span>.<span class="func">get</span>(<span class="str">"/{conversation_id}"</span>, <span class="var">response_model</span>=<span class="cls">ConversationDetail</span>)
+<span class="kw">def</span> <span class="func">get_conversation</span>(<span class="var">conversation_id</span>: <span class="cls">int</span>, <span class="var">db</span>: <span class="cls">Session</span> = <span class="func">Depends</span>(<span class="var">get_db</span>)):
+    <span class="var">conversation</span> = <span class="var">db</span>.<span class="func">query</span>(<span class="cls">Conversation</span>)
+                        .<span class="func">filter</span>(<span class="cls">Conversation</span>.<span class="prop">id</span> == <span class="var">conversation_id</span>)
+                        .<span class="func">first</span>()
+    <span class="kw">return</span> <span class="var">conversation</span>   <span class="cmt"># ORM → Pydantic Schema (messages 自动包含)</span></code></pre>
+  </details>
+</div>
+
+</div><!-- .timeline -->
+</div><!-- #flow-send -->
+
+
+<!-- ========== TAB 2: 创建对话流程 ========== -->
+<div class="tab-content" id="flow-create">
+<div class="legend">
+  <div class="legend-item"><span class="legend-dot l-fe"></span> 前端</div>
+  <div class="legend-item"><span class="legend-dot l-net"></span> 网络</div>
+  <div class="legend-item"><span class="legend-dot l-be"></span> 后端</div>
+</div>
+
+<div class="timeline">
+
+<div class="step s-frontend">
+  <div class="step-header">
+    <span class="step-num">1</span>
+    <span class="step-title">用户点击侧边栏 + 按钮</span>
+    <span class="step-file">Sidebar.vue → App.vue:21 → App.vue:77</span>
+  </div>
+  <div class="step-desc">Sidebar emit("create") → App @create="createConversation"</div>
+  <details class="code-block"><summary>查看代码</summary>
+    <pre><code><span class="cmt">// App.vue 模板:</span>
+<span class="dec">&lt;Sidebar</span> <span class="prop">@create</span>=<span class="str">"createConversation"</span> <span class="dec">/&gt;</span>
+
+<span class="cmt">// App.vue:77-83</span>
+<span class="kw">async function</span> <span class="func">createConversation</span>() {
+  <span class="kw">const</span> <span class="var">conv</span> = <span class="kw">await</span> <span class="func">apiCreateConversation</span>({ <span class="prop">title</span>: <span class="str">"新对话"</span> });
+  <span class="var">conversations</span>.value.<span class="func">unshift</span>(<span class="var">conv</span>);    <span class="cmt">// 插入列表最前面</span>
+  <span class="var">activeId</span>.value = <span class="var">conv</span>.<span class="prop">id</span>;
+  <span class="var">activeConversation</span>.value = <span class="var">conv</span>;
+}
+<span class="cmt">// conv = { id, title, system_prompt, created_at, updated_at, messages: [] }</span></code></pre>
+  </details>
+  <div style="margin-top:10px;font-size:0.85rem;color:var(--muted);">
+    🔄 <strong>变量:</strong> <span style="color:var(--accent)">conv</span> (ConversationDetail) →
+    <span style="color:var(--yellow)">conversations.value</span> <span style="color:var(--green)">activeId.value</span> <span style="color:var(--purple)">activeConversation.value</span>
+  </div>
+</div>
+
+<div class="step s-network">
+  <div class="step-header">
+    <span class="step-num">2</span>
+    <span class="step-title">POST /api/conversations</span>
+    <span class="step-file">api/index.js:20</span>
+  </div>
+  <div class="step-desc">fetch POST → 请求体 {"title": "新对话"}</div>
+  <details class="code-block"><summary>查看代码</summary>
+    <pre><code><span class="kw">export async function</span> <span class="func">createConversation</span>(<span class="params">data = {}</span>) {
+  <span class="kw">const</span> <span class="var">res</span> = <span class="kw">await</span> <span class="func">fetch</span>(<span class="str">`<span class="var">${BASE}</span>/conversations`</span>, {
+    <span class="prop">method</span>: <span class="str">"POST"</span>,
+    <span class="prop">headers</span>: { <span class="str">"Content-Type"</span>: <span class="str">"application/json"</span> },
+    <span class="prop">body</span>: <span class="func">JSON</span>.<span class="func">stringify</span>(<span class="var">data</span>),
+  });
+  <span class="kw">return</span> <span class="var">res</span>.<span class="func">json</span>();
+}</code></pre>
+  </details>
+</div>
+
+<div class="step s-backend">
+  <div class="step-header">
+    <span class="step-num">3</span>
+    <span class="step-title">后端 create_conversation → 写入数据库 → 返回 ConversationDetail</span>
+    <span class="step-file">conversations.py:36</span>
+  </div>
+  <div class="step-desc">Pydantic 校验 body → 创建 ORM 对象 → commit → 返回含 messages: [] 的空对话</div>
+  <details class="code-block"><summary>查看代码</summary>
+    <pre><code><span class="dec">@router</span>.<span class="func">post</span>(<span class="str">""</span>, <span class="var">response_model</span>=<span class="cls">ConversationDetail</span>, <span class="var">status_code</span>=<span class="num">201</span>)
+<span class="kw">def</span> <span class="func">create_conversation</span>(
+    <span class="var">body</span>: <span class="cls">ConversationCreate</span>,        <span class="cmt"># ← {"title": "新对话", "system_prompt": ""}</span>
+    <span class="var">db</span>: <span class="cls">Session</span> = <span class="func">Depends</span>(<span class="var">get_db</span>),
+):
+    <span class="var">conversation</span> = <span class="cls">Conversation</span>(
+        <span class="var">title</span>=<span class="var">body</span>.<span class="prop">title</span>,
+        <span class="var">system_prompt</span>=<span class="var">body</span>.<span class="prop">system_prompt</span>,
+    )
+    <span class="var">db</span>.<span class="func">add</span>(<span class="var">conversation</span>)              <span class="cmt"># 加入会话</span>
+    <span class="var">db</span>.<span class="func">commit</span>()                        <span class="cmt"># 💾 写入数据库</span>
+    <span class="var">db</span>.<span class="func">refresh</span>(<span class="var">conversation</span>)           <span class="cmt"># 🔄 获取数据库生成的 id、时间戳</span>
+    <span class="kw">return</span> <span class="var">conversation</span>                  <span class="cmt"># ORM → Pydantic ConversationDetail</span></code></pre>
+  </details>
+  <div style="margin-top:10px;font-size:0.85rem;color:var(--muted);">
+    🔄 <strong>变量:</strong>
+    <span style="color:var(--accent)">body.title</span> →
+    <span style="color:var(--yellow)">Conversation(title, system_prompt)</span> →
+    <span style="color:var(--green)">conversation.id</span> (DB自增) →
+    <span style="color:var(--purple)">ConversationDetail(messages=[])</span>
+  </div>
+</div>
+
+</div>
+</div>
+
+
+<!-- ========== TAB 3: 加载列表 & 详情 ========== -->
+<div class="tab-content" id="flow-list">
+<div class="legend">
+  <div class="legend-item"><span class="legend-dot l-fe"></span> 前端</div>
+  <div class="legend-item"><span class="legend-dot l-be"></span> 后端</div>
+</div>
+
+<div class="timeline">
+
+<div class="step s-frontend">
+  <div class="step-header">
+    <span class="step-num">1</span>
+    <span class="step-title">页面加载 → onMounted → fetchConversations</span>
+    <span class="step-file">App.vue:62 → api/index.js:14</span>
+  </div>
+  <div class="step-desc">Vue 生命周期钩子 → 获取对话列表填充侧边栏</div>
+  <details class="code-block"><summary>查看代码</summary>
+    <pre><code><span class="cmt">// App.vue:62-65</span>
+<span class="func">onMounted</span>(<span class="kw">async</span> () => {
+  <span class="var">conversations</span>.value = <span class="kw">await</span> <span class="func">fetchConversations</span>();
+});
+
+<span class="cmt">// api/index.js:14-18</span>
+<span class="kw">export async function</span> <span class="func">fetchConversations</span>() {
+  <span class="kw">const</span> <span class="var">res</span> = <span class="kw">await</span> <span class="func">fetch</span>(<span class="str">`<span class="var">${BASE}</span>/conversations`</span>);
+  <span class="kw">return</span> <span class="var">res</span>.<span class="func">json</span>();   <span class="cmt">// → ConversationListItem[]</span>
+}
+
+<span class="cmt"># 后端 conversations.py:19-32</span>
+<span class="dec">@router</span>.<span class="func">get</span>(<span class="str">""</span>, <span class="var">response_model</span>=<span class="cls">list</span>[<span class="cls">ConversationListItem</span>])
+<span class="kw">def</span> <span class="func">list_conversations</span>(<span class="var">db</span>: <span class="cls">Session</span> = <span class="func">Depends</span>(<span class="var">get_db</span>)):
+    <span class="kw">return</span> <span class="var">db</span>.<span class="func">query</span>(<span class="cls">Conversation</span>)
+              .<span class="func">order_by</span>(<span class="cls">Conversation</span>.<span class="prop">updated_at</span>.<span class="func">desc</span>())
+              .<span class="func">all</span>()           <span class="cmt"># ← 只含摘要，不含 messages</span></code></pre>
+  </details>
+</div>
+
+<div class="step s-frontend">
+  <div class="step-header">
+    <span class="step-num">2</span>
+    <span class="step-title">用户点击侧边栏对话 → selectConversation → fetchConversation</span>
+    <span class="step-file">App.vue:69 → api/index.js:30</span>
+  </div>
+  <div class="step-desc">Sidebar emit("select", id) → activeConversation 被设置为从后端拉取的完整数据</div>
+  <details class="code-block"><summary>查看代码</summary>
+    <pre><code><span class="cmt">// App.vue:69-75</span>
+<span class="kw">async function</span> <span class="func">selectConversation</span>(<span class="params">id</span>) {
+  <span class="kw">if</span> (<span class="var">isStreaming</span>.value) <span class="func">stopStreaming</span>();
+  <span class="var">activeId</span>.value = <span class="var">id</span>;
+  <span class="var">activeConversation</span>.value = <span class="kw">await</span> <span class="func">fetchConversation</span>(<span class="var">id</span>);
+  <span class="var">streamingContent</span>.value = <span class="str">""</span>;
+}
+
+<span class="cmt"># 后端 conversations.py:53-63</span>
+<span class="dec">@router</span>.<span class="func">get</span>(<span class="str">"/{conversation_id}"</span>, <span class="var">response_model</span>=<span class="cls">ConversationDetail</span>)
+<span class="kw">def</span> <span class="func">get_conversation</span>(<span class="var">conversation_id</span>: <span class="cls">int</span>, <span class="var">db</span>: <span class="cls">Session</span> = <span class="func">Depends</span>(<span class="var">get_db</span>)):
+    <span class="var">conversation</span> = <span class="var">db</span>.<span class="func">query</span>(<span class="cls">Conversation</span>)
+                        .<span class="func">filter</span>(<span class="cls">Conversation</span>.<span class="prop">id</span> == <span class="var">conversation_id</span>)
+                        .<span class="func">first</span>()
+    <span class="kw">return</span> <span class="var">conversation</span>   <span class="cmt"># 含 messages 列表（ORM relationship 自动加载）</span></code></pre>
+  </details>
+  <div style="margin-top:10px;font-size:0.85rem;color:var(--muted);">
+    🔄 <strong>变量:</strong>
+    <span style="color:var(--accent)">id</span> →
+    <span style="color:var(--yellow)">activeId.value</span> →
+    <span style="color:var(--green)">fetchConversation(id)</span> →
+    <span style="color:var(--purple)">activeConversation.value</span> (ConversationDetail)
+  </div>
+</div>
+
+</div>
+</div>
+
+
+<!-- ========== 底部总结 ========== -->
+<h2 class="section-title">全链路总结</h2>
+
+<div style="display:grid; grid-template-columns:1fr 1fr; gap:20px; margin-bottom:40px;">
+<div class="arch-card" style="text-align:left;border-top:3px solid var(--accent);">
+<h3 style="margin-bottom:12px;">前端 → 后端的变量转换</h3>
+<table class="var-table">
+<tr><th>阶段</th><th>变量名</th><th>类型</th></tr>
+<tr><td>用户输入</td><td><span class="var-name">inputText.value</span></td><td><span class="var-type">ref(string)</span></td></tr>
+<tr><td>emit 传参</td><td><span class="var-name">text</span></td><td><span class="var-type">string</span></td></tr>
+<tr><td>请求体</td><td><span class="var-name">body.content</span></td><td><span class="var-type">ChatRequest</span></td></tr>
+<tr><td>ORM 对象</td><td><span class="var-name">user_msg</span></td><td><span class="var-type">Message</span></td></tr>
+<tr><td>LLM 输入</td><td><span class="var-name">llm_messages</span></td><td><span class="var-type">list[dict]</span></td></tr>
+<tr><td>LLM 输出</td><td><span class="var-name">chunk / content</span></td><td><span class="var-type">string</span></td></tr>
+<tr><td>SSE 响应</td><td><span class="var-name">_make_sse(dict)</span></td><td><span class="var-type">string</span></td></tr>
+<tr><td>前端渲染</td><td><span class="var-name">streamingContent.value</span></td><td><span class="var-type">ref(string)</span></td></tr>
+</table>
+</div>
+
+<div class="arch-card" style="text-align:left;border-top:3px solid var(--green);">
+<h3 style="margin-bottom:12px;">关键知识点 (Python 初学者)</h3>
+<table class="var-table">
+<tr><th>概念</th><th>在代码中的体现</th></tr>
+<tr><td><strong>async/await</strong></td><td>chat() 是 async def；chat_stream() 用 async for；前端用 await reader.read()</td></tr>
+<tr><td><strong>生成器 (Generator)</strong></td><td>generate() 用 yield 逐块输出；chat_stream() 也用 yield → 形成两层嵌套异步生成器</td></tr>
+<tr><td><strong>依赖注入</strong></td><td>Depends(get_db) 自动管理数据库会话的创建和关闭</td></tr>
+<tr><td><strong>ORM 关系映射</strong></td><td>Conversation.messages (relationship) 自动加载关联消息</td></tr>
+<tr><td><strong>Pydantic Schema</strong></td><td>ChatRequest / ConversationDetail 定义 API 数据形状，自动校验</td></tr>
+<tr><td><strong>闭包 (Closure)</strong></td><td>generate() 捕获了外层 conversation_id, db, llm_messages 变量</td></tr>
+<tr><td><strong>SSE 协议</strong></td><td>data: {...}\n\n 格式；text/event-stream 媒体类型</td></tr>
+<tr><td><strong>乐观更新</strong></td><td>sendMessage 中用 fakeId 立即显示用户消息，不等服务器返回</td></tr>
+</table>
+</div>
+</div>
+
+</div><!-- .container -->
+
+<script>
+function switchTab(tabId) {
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+  document.getElementById(tabId).classList.add('active');
+  event.target.classList.add('active');
+}
+</script>
+</body>
+</html>

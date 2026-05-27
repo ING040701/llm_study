@@ -1,0 +1,1038 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>后端开发完整讲解 — 从零基础到理解调用链路</title>
+<style>
+  :root {
+    --bg: #0b1120;
+    --card: #1a2332;
+    --border: #2d3a4a;
+    --text: #e2e8f0;
+    --muted: #8899aa;
+    --accent: #60a5fa;
+    --green: #34d399;
+    --orange: #f59e0b;
+    --red: #f87171;
+    --purple: #a78bfa;
+    --pink: #f472b6;
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    line-height: 1.9;
+    font-size: 15px;
+  }
+
+  /* ===== 侧边导航 ===== */
+  nav {
+    position: fixed; left:0; top:0; bottom:0; width: 240px;
+    background: rgba(15,23,42,.95); border-right: 1px solid var(--border);
+    padding: 24px 16px; overflow-y: auto; z-index: 10;
+  }
+  nav h2 { font-size: 13px; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 16px; }
+  nav a {
+    display: block; color: var(--muted); text-decoration: none; font-size: 13px;
+    padding: 6px 12px; border-radius: 6px; margin-bottom: 2px; transition: .15s;
+  }
+  nav a:hover, nav a.active { color: var(--text); background: rgba(255,255,255,.05); }
+
+  /* ===== 主内容区 ===== */
+  main { margin-left: 240px; padding: 48px 56px; max-width: 960px; }
+
+  h1 {
+    font-size: 32px; margin-bottom: 8px;
+    background: linear-gradient(135deg, var(--accent), var(--green));
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  }
+  h2 {
+    font-size: 24px; margin: 56px 0 20px; padding-top: 24px;
+    border-top: 1px solid var(--border);
+  }
+  h3 { font-size: 18px; margin: 32px 0 12px; color: var(--accent); }
+  h4 { font-size: 15px; margin: 20px 0 8px; }
+
+  p { margin-bottom: 14px; color: #c8d2dc; }
+  strong { color: #fff; }
+
+  /* ===== 类比框 ===== */
+  .analogy {
+    background: rgba(96,165,250,.08); border-left: 3px solid var(--accent);
+    padding: 16px 20px; border-radius: 0 8px 8px 0; margin: 20px 0;
+  }
+  .analogy .label { font-size: 11px; font-weight: 700; color: var(--accent); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 6px; }
+  .analogy p { margin: 0; font-size: 14px; }
+
+  /* ===== 要点框 ===== */
+  .key-point {
+    background: rgba(52,211,153,.08); border: 1px solid rgba(52,211,153,.2);
+    padding: 16px 20px; border-radius: 10px; margin: 20px 0;
+  }
+  .key-point .label { font-size: 11px; color: var(--green); font-weight: 700; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 6px; }
+  .key-point p { margin:0; font-size: 14px; }
+
+  /* ===== 代码块 ===== */
+  pre {
+    background: #0d1520; border: 1px solid var(--border); border-radius: 10px;
+    padding: 18px 22px; overflow-x: auto; margin: 16px 0; font-size: 13px;
+    line-height: 1.7;
+  }
+  code { font-family: "Cascadia Code", "Fira Code", "JetBrains Mono", monospace; }
+  pre code { color: #c8d2dc; }
+  .kw { color: #c084fc; } .str { color: #34d399; } .cm { color: #64748b; font-style: italic; }
+  .fn { color: #60a5fa; } .num { color: #f59e0b; }
+
+  /* ===== 流程图 ===== */
+  .flow { margin: 24px 0; }
+  .flow-step {
+    display: flex; gap: 16px; margin-bottom: 0; position: relative;
+  }
+  .flow-step .line-col {
+    display: flex; flex-direction: column; align-items: center; width: 40px; flex-shrink: 0;
+  }
+  .flow-step .dot {
+    width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--accent);
+    background: var(--bg); z-index: 1; flex-shrink: 0;
+  }
+  .flow-step .line {
+    width: 2px; flex: 1; background: var(--border); min-height: 16px;
+  }
+  .flow-step .body {
+    background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+    padding: 16px 20px; margin-bottom: 8px; flex:1;
+  }
+  .flow-step .body .tag {
+    display: inline-block; font-size: 10px; font-weight: 700; padding: 2px 8px;
+    border-radius: 12px; margin-right: 8px; text-transform: uppercase; letter-spacing: .5px;
+  }
+  .tag-file  { background: rgba(96,165,250,.2); color: var(--accent); }
+  .tag-step  { background: rgba(245,158,11,.2); color: var(--orange); }
+  .tag-why   { background: rgba(52,211,153,.2); color: var(--green); }
+  .flow-step .body .title { font-weight: 700; margin-bottom: 6px; font-size: 15px; }
+  .flow-step .body .desc { font-size: 13px; color: var(--muted); }
+  .flow-step .body .desc strong { color: #fff; }
+
+  /* ===== 对比表 ===== */
+  .compare { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 16px 0; }
+  .compare .col {
+    background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 16px;
+  }
+  .compare .col h4 { margin:0 0 8px; font-size: 14px; }
+
+  /* ===== 步骤编号圆形 ===== */
+  .big-num {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 32px; height: 32px; border-radius: 50%;
+    background: rgba(96,165,250,.15); font-size: 16px; font-weight: 700;
+    color: var(--accent); margin-right: 10px; flex-shrink: 0;
+  }
+
+  /* ===== 架构图 ===== */
+  .arch-box {
+    background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+    padding: 24px; margin: 20px 0; text-align: center;
+  }
+  .arch-row { display: flex; align-items: center; justify-content: center; gap: 20px; flex-wrap: wrap; margin: 12px 0; }
+  .arch-item {
+    background: rgba(96,165,250,.08); border: 1px solid rgba(96,165,250,.25);
+    border-radius: 8px; padding: 12px 18px; font-size: 13px;
+  }
+  .arch-arrow { font-size: 20px; color: var(--muted); }
+  .arch-layer { font-size: 11px; color: var(--muted); margin-top: 4px; }
+
+  /* ===== 提示框 ===== */
+  .tip {
+    background: rgba(167,139,250,.08); border: 1px solid rgba(167,139,250,.2);
+    padding: 14px 18px; border-radius: 10px; margin: 16px 0; font-size: 14px;
+  }
+  .tip .label { color: var(--purple); font-weight: 700; font-size: 11px; text-transform: uppercase; letter-spacing: 1px; }
+
+  /* ===== 数据流表格 ===== */
+  .data-table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13px; }
+  .data-table th {
+    text-align: left; padding: 10px 14px; background: rgba(255,255,255,.04);
+    border-bottom: 1px solid var(--border); font-weight: 600; color: var(--muted);
+    font-size: 11px; text-transform: uppercase; letter-spacing: .5px;
+  }
+  .data-table td {
+    padding: 10px 14px; border-bottom: 1px solid rgba(255,255,255,.04);
+  }
+  .data-table code { font-size: 12px; color: var(--accent); }
+
+  /* 响应式 */
+  @media (max-width: 900px) {
+    nav { display: none; }
+    main { margin-left: 0; padding: 24px 20px; }
+  }
+</style>
+</head>
+<body>
+
+<!-- ===== 侧边导航 ===== -->
+<nav>
+  <h2>目录</h2>
+  <a href="#s0">序：这篇文章怎么读</a>
+  <a href="#s1">一、开发一个网站到底在做什么</a>
+  <a href="#s2">二、环境搭建：Python、uv、Node.js 是什么</a>
+  <a href="#s3">三、后端项目是怎么跑起来的</a>
+  <a href="#s4">四、后端调用链路（核心）</a>
+  <a href="#s5">五、每一层深度拆解</a>
+  <a href="#s6">六、快速开始：手把手跑起来</a>
+  <a href="#s7">七、常见问题排查</a>
+</nav>
+
+<!-- ===== 主内容 ===== -->
+<main>
+
+<h1>后端开发完整讲解</h1>
+<p style="color:var(--muted); font-size:16px; margin-bottom:40px;">
+  写给 Python 初学者——从"我完全不知道前后端是什么"到"我能看懂这个项目的每一行后端代码在干什么"
+</p>
+
+<!-- ================================================================ -->
+<!-- 序 -->
+<!-- ================================================================ -->
+<h2 id="s0">序：这篇文章怎么读</h2>
+
+<div class="tip">
+  <span class="label">阅读建议</span><br>
+  这篇文章分<strong>两大部分</strong>：前半部分（第一章到第三章）讲<strong>基础概念</strong>——什么是服务器、怎么搭建环境、项目是怎么组织起来的。如果你已经有这些基础，可以直接跳到<a href="#s4">第四章「调用链路」</a>。后半部分（第四章到第五章）逐步拆解后端代码的执行全过程。建议不要跳读——因为每一章都在为下一章打基础。
+</div>
+
+<p>
+  这篇文章的目标读者是<strong>会用 Python 写一些小程序（比如爬虫、自动化脚本），但从未接触过 Web 开发</strong>的人。我会假设你：
+</p>
+<ul style="color:var(--muted); padding-left:20px; margin-bottom:16px;">
+  <li>知道什么是变量、函数、if/else、循环</li>
+  <li>知道 Python 的 import 是怎么回事</li>
+  <li>可能听说过"前端""后端""API"这些词，但不清楚它们具体是什么</li>
+</ul>
+<p>如果你符合以上描述，继续往下看。</p>
+
+<div class="analogy">
+  <span class="label">全文最核心的类比（先记住这个）</span>
+  <p>
+    把 Web 应用想象成一个<strong>餐厅</strong>：<br>
+    <strong>前端</strong> = 餐厅的大堂（客人看到的装潢、菜单、服务员）——负责"看起来好看、用起来顺手"<br>
+    <strong>后端</strong> = 餐厅的后厨（厨师、灶台、冰箱）——负责"真正干活、处理数据"<br>
+    <strong>API</strong> = 服务员在传菜窗口递单子和接菜——是前后端之间的沟通方式<br>
+    <strong>数据库</strong> = 冰箱和储物柜——存食材（数据）的地方
+  </p>
+</div>
+
+<!-- ================================================================ -->
+<!-- 第一章 -->
+<!-- ================================================================ -->
+<h2 id="s1">一、开发一个网站到底在做什么</h2>
+
+<h3>1.1 你访问一个网址时发生了什么</h3>
+
+<p>假设你在浏览器地址栏输入 <code>http://localhost:5173</code> 并回车。以下是完整过程：</p>
+
+<div class="arch-box">
+  <div style="font-size:14px; color:var(--muted); margin-bottom:16px;">用户访问网站的完整数据流</div>
+  <div class="arch-row">
+    <div class="arch-item">
+      <strong>你</strong>
+      <div class="arch-layer">用户</div>
+    </div>
+    <span class="arch-arrow">→</span>
+    <div class="arch-item">
+      <strong>浏览器</strong>
+      <div class="arch-layer">Chrome / Edge</div>
+    </div>
+    <span class="arch-arrow">→</span>
+    <div class="arch-item">
+      <strong>前端服务器</strong>
+      <div class="arch-layer">Vite (端口 5173)</div>
+    </div>
+    <span class="arch-arrow">→</span>
+    <div class="arch-item">
+      <strong>后端服务器</strong>
+      <div class="arch-layer">FastAPI (端口 8000)</div>
+    </div>
+    <span class="arch-arrow">→</span>
+    <div class="arch-item">
+      <strong>AI 大模型</strong>
+      <div class="arch-layer">DeepSeek / OpenAI</div>
+    </div>
+  </div>
+</div>
+
+<div class="key-point">
+  <span class="label">核心概念：什么是"服务器"</span>
+  <p>
+    服务器不是你想象中那种插满硬盘的大铁柜。在开发阶段，<strong>服务器就是你电脑上的一个程序</strong>——它在某个端口上"监听"，等待别人来连接。比如 <code>uvicorn</code> 启动后就在你电脑的 8000 端口等着，谁发 HTTP 请求过来它就处理。<br><br>
+    端口号就像一个公寓的房间号——IP 地址是公寓楼地址，端口号是具体房间。一个电脑上可以同时跑几十个服务器程序，各占各的端口，互不冲突。
+  </p>
+</div>
+
+<h3>1.2 为什么要分成"前端"和"后端"</h3>
+
+<div class="compare">
+  <div class="col">
+    <h4 style="color:var(--accent);">前端 (Frontend)</h4>
+    <p style="font-size:13px; color:var(--muted);">
+      <strong>跑在用户浏览器里</strong>的代码（HTML + CSS + JavaScript）<br><br>
+      只负责两件事：<br>
+      ① 把界面画好看<br>
+      ② 响应用户操作（点击、输入）<br><br>
+      前端<strong>没有数据库密码</strong>，不能直接操作数据库。所有数据都要通过调用后端 API 来获取。
+    </p>
+  </div>
+  <div class="col">
+    <h4 style="color:var(--green);">后端 (Backend)</h4>
+    <p style="font-size:13px; color:var(--muted);">
+      <strong>跑在服务器上</strong>的代码（本项目用 Python）<br><br>
+      负责三件事：<br>
+      ① 接收前端的请求<br>
+      ② 处理业务逻辑（查数据库、调 AI）<br>
+      ③ 把结果返回给前端<br><br>
+      后端<strong>不画界面</strong>，只返回数据（JSON 格式），前端拿到数据后自己渲染。
+    </p>
+  </div>
+</div>
+
+<div class="analogy">
+  <span class="label">生活类比</span>
+  <p>
+    你在餐厅点一份"宫保鸡丁"：<br>
+    服务员（前端）只负责把你的订单传给后厨，再把菜端回来——他<strong>不需要知道菜怎么做</strong>。<br>
+    厨师（后端）只负责做菜——他<strong>不需要知道客人长什么样</strong>。<br>
+    如果服务员还把菜的做法全背下来了，换一个菜就要重新培训服务员——这就是为什么前后端要分开。
+  </p>
+</div>
+
+<h3>1.3 HTTP 请求和响应是什么</h3>
+
+<p>
+  前后端之间的通信用的是 <strong>HTTP 协议</strong>。你不需要理解协议的底层细节，只需要知道它就是一个"请求 → 响应"的模式：
+</p>
+
+<div class="arch-box">
+  <div style="display:flex; gap:40px; justify-content:center; align-items:flex-start;">
+    <div style="text-align:left;">
+      <div style="font-weight:700; color:var(--accent); margin-bottom:8px;">HTTP 请求 (Request)</div>
+      <code style="font-size:12px; line-height:2;">
+        <span style="color:var(--green);">POST</span> /api/chat/1<br>
+        Host: localhost:8000<br>
+        Content-Type: application/json<br>
+        <br>
+        {"content": "你好"}
+      </code>
+      <div style="font-size:12px; color:var(--muted); margin-top:8px;">
+        方法 + 路径 + 请求体
+      </div>
+    </div>
+    <div style="color:var(--muted); font-size:32px; align-self:center;">→</div>
+    <div style="text-align:left;">
+      <div style="font-weight:700; color:var(--green); margin-bottom:8px;">HTTP 响应 (Response)</div>
+      <code style="font-size:12px; line-height:2;">
+        <span style="color:var(--green);">200</span> OK<br>
+        Content-Type: text/event-stream<br>
+        <br>
+        data: {"type":"delta","content":"你好"}<br>
+        data: {"type":"done","message_id":42}
+      </code>
+      <div style="font-size:12px; color:var(--muted); margin-top:8px;">
+        状态码 + 响应体
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="key-point">
+  <span class="label">新手最常搞混的概念</span>
+  <p>
+    <strong>HTTP 方法（动词）</strong> 告诉服务器"我想干嘛"：<br>
+    <code>GET</code> = 我要看（读数据）——比如刷新对话列表<br>
+    <code>POST</code> = 我要新建（写数据）——比如发一条消息<br>
+    <code>PUT</code> = 我要修改（更新数据）——比如改对话标题<br>
+    <code>DELETE</code> = 我要删（删除数据）——比如删除某个对话<br><br>
+    这四种操作合称 <strong>CRUD</strong>（Create / Read / Update / Delete），是几乎所有 Web 应用的基础。你点外卖、发朋友圈、搜索商品——背后都是这四个操作在运转。
+  </p>
+</div>
+
+<!-- ================================================================ -->
+<!-- 第二章 -->
+<!-- ================================================================ -->
+<h2 id="s2">二、环境搭建到底在干什么</h2>
+
+<h3>2.1 Python 只是语言，跑项目需要更多工具</h3>
+
+<p>你平时写 Python 可能就是一个 <code>main.py</code> + <code>python main.py</code>。但在一个 Web 项目里，你需要额外的工具：</p>
+
+<table class="data-table">
+  <tr>
+    <th>工具</th>
+    <th>它是什么</th>
+    <th>类比</th>
+    <th>在这个项目里干嘛</th>
+  </tr>
+  <tr>
+    <td><strong>Python</strong></td>
+    <td>编程语言解释器</td>
+    <td>发动机</td>
+    <td>运行所有 .py 文件</td>
+  </tr>
+  <tr>
+    <td><strong>uv</strong></td>
+    <td>Python 包管理器 + 虚拟环境管理</td>
+    <td>工具箱管理员</td>
+    <td>安装 FastAPI、SQLAlchemy 等第三方包，并隔离不同项目的依赖</td>
+  </tr>
+  <tr>
+    <td><strong>FastAPI</strong></td>
+    <td>Python 的 Web 框架</td>
+    <td>厨房的操作台</td>
+    <td>帮你处理 HTTP 请求的路由、参数解析、响应生成</td>
+  </tr>
+  <tr>
+    <td><strong>uvicorn</strong></td>
+    <td>ASGI 服务器（运行 FastAPI 的程序）</td>
+    <td>炉灶</td>
+    <td>让 FastAPI 真正"跑起来"，监听端口，接收连接</td>
+  </tr>
+  <tr>
+    <td><strong>SQLite</strong></td>
+    <td>轻量级数据库</td>
+    <td>小本子</td>
+    <td>把数据存在一个 .db 文件里，不需要额外安装数据库软件</td>
+  </tr>
+  <tr>
+    <td><strong>Node.js</strong></td>
+    <td>JavaScript 运行环境</td>
+    <td>另一台发动机</td>
+    <td>前端构建工具 Vite 需要它来跑</td>
+  </tr>
+  <tr>
+    <td><strong>npm</strong></td>
+    <td>Node.js 的包管理器</td>
+    <td>另一个工具箱管理员</td>
+    <td>安装 Vue、Vite 等前端包（等同于 Python 的 uv）</td>
+  </tr>
+</table>
+
+<div class="key-point">
+  <span class="label">重点理解：uv 做了两件很重要的事</span>
+  <p>
+    <strong>第一件事：虚拟环境。</strong>你在电脑上可能有很多 Python 项目，A 项目需要 fastapi 版本 0.115，B 项目需要 0.100——两个版本不能同时装在全局环境里。uv 给每个项目创建一个<strong>独立的 Python 包空间</strong>（就是那个 <code>.venv</code> 文件夹），互相隔离，互不干扰。这就像每个项目有自己的工具箱，不会拿错工具。<br><br>
+    <strong>第二件事：锁版本。</strong><code>uv.lock</code> 文件记录了每个包的<strong>精确版本号</strong>。你在自己电脑上跑没问题，换一台电脑跑也没问题——因为 uv 会安装完全相同的版本。不锁版本的话，半年后 fastapi 更新了大版本，API 变了，你的代码就跑不起来了。
+  </p>
+</div>
+
+<h3>2.2 .env 文件是什么——为什么要单独放配置</h3>
+
+<p>
+  打开 <code>backend/.env</code>，里面是：
+</p>
+<pre><code><span class="cm"># API Key —— 绝对不能提交到 git 的敏感信息</span>
+<span class="kw">LLM_API_KEY</span>=sk-d*****************************3
+
+<span class="cm"># 数据库连接地址</span>
+<span class="kw">DATABASE_URL</span>=sqlite:///./data/chat.db</code></pre>
+
+<div class="analogy">
+  <span class="label">生活类比</span>
+  <p>
+    <code>.env</code> 就像你家门锁密码——你不会把它贴在门口（= 不会写在代码里），因为代码可能会被上传到 GitHub 公开仓库。你把它写在一张小纸条上（.env），放在家里（本地电脑），不跟代码一起公开。<br><br>
+    项目里的 <code>.env.example</code> 是一个模板——告诉别人"你需要填这些配置"，但不包含真实值。这就是为什么 <code>.gitignore</code> 里写了 <code>.env</code>，但没写 <code>.env.example</code>。
+  </p>
+</div>
+
+<div class="key-point">
+  <span class="label">工程思维：为什么不让开发者直接在代码里写配置</span>
+  <p>
+    <strong>环境不同，配置不同。</strong>你的开发环境用 DeepSeek API，测试环境用 OpenAI，生产环境用另一个 Key。如果把配置写死在代码里——<code>API_KEY = "sk-xxx"</code>——每换一个环境就要改代码，这就是"硬编码"，是工程上的大忌。<br><br>
+    用 <code>.env</code> + <code>pydantic-settings</code>（项目里 <code>config.py</code> 的 <code>Settings</code> 类），代码只读配置，不关心配置从哪来。换环境只需改 .env 文件，一行代码不用动。
+  </p>
+</div>
+
+<!-- ================================================================ -->
+<!-- 第三章 -->
+<!-- ================================================================ -->
+<h2 id="s3">三、后端项目是怎么组织起来的</h2>
+
+<h3>3.1 先看目录结构——每个文件是干嘛的</h3>
+
+<div class="arch-box">
+  <div style="text-align:left; font-family: monospace; font-size:13px; line-height:2.2;">
+    <div>backend/</div>
+    <div style="padding-left:20px; color:var(--muted);">├── <span style="color:var(--accent);">pyproject.toml</span>    ← 项目的"身份证"：叫什么、依赖哪些包</div>
+    <div style="padding-left:20px; color:var(--muted);">├── <span style="color:var(--accent);">uv.lock</span>           ← 锁定每个包的精确版本号</div>
+    <div style="padding-left:20px; color:var(--muted);">├── <span style="color:var(--orange);">.env</span>              ← 本地配置（API Key 等），不提交 git</div>
+    <div style="padding-left:20px; color:var(--muted);">├── <span style="color:var(--muted);">.env.example</span>      ← 配置模板，提交 git 供别人参考</div>
+    <div style="padding-left:20px; color:var(--muted);">├── <span style="color:var(--muted);">.venv/</span>            ← 虚拟环境（uv 自动创建，不用管）</div>
+    <div style="padding-left:20px; color:var(--muted);">├── <span style="color:var(--muted);">data/</span>             ← SQLite 数据库文件存放处</div>
+    <div style="padding-left:20px;">└── <strong>app/</strong>                 ← 真正的代码都在这里</div>
+    <div style="padding-left:40px; color:var(--muted);">├── <span style="color:var(--green);">main.py</span>          ← 程序入口：创建 app、注册路由、配置 CORS</div>
+    <div style="padding-left:40px; color:var(--muted);">├── <span style="color:var(--green);">config.py</span>        ← 读取 .env 配置</div>
+    <div style="padding-left:40px; color:var(--muted);">├── <span style="color:var(--green);">database.py</span>      ← 数据库连接（引擎 + 会话）</div>
+    <div style="padding-left:40px; color:var(--muted);">├── <span style="color:var(--pink);">models.py</span>        ← ORM 模型：Python 类 ↔ 数据库表</div>
+    <div style="padding-left:40px; color:var(--muted);">├── <span style="color:var(--pink);">schemas.py</span>       ← Pydantic 模型：定义 API 的数据形状</div>
+    <div style="padding-left:40px; color:var(--muted);">├── <span style="color:var(--purple);">routers/</span>         ← API 路由：处理 HTTP 请求</div>
+    <div style="padding-left:60px; color:var(--muted);">├── conversations.py</div>
+    <div style="padding-left:60px; color:var(--muted);">└── chat.py</div>
+    <div style="padding-left:40px; color:var(--muted);">└── <span style="color:var(--purple);">services/</span>        ← 业务逻辑</div>
+    <div style="padding-left:60px; color:var(--muted);">└── llm.py</div>
+  </div>
+</div>
+
+<h3>3.2 最重要的设计思想：分层架构</h3>
+
+<p>这个项目最值得学习的不是某个语法，而是<strong>为什么代码要分成这么多文件</strong>。一个新手很容易把所有代码写在一个 <code>main.py</code> 里，但本项目刻意分成了四层：</p>
+
+<div class="arch-box">
+  <div style="font-size:14px; color:var(--muted); margin-bottom:16px;">后端四层架构 &nbsp;—&nbsp; 每一层只做自己的事，不越界</div>
+
+  <div style="display:flex; flex-direction:column; gap:12px;">
+
+    <!-- 路由层 -->
+    <div style="display:flex; align-items:center; gap:16px;">
+      <div style="background:rgba(167,139,251,.12); border:1px solid rgba(167,139,251,.3); border-radius:8px; padding:12px 18px; flex:1; text-align:left;">
+        <span style="color:var(--purple); font-weight:700;">① 路由层 routers/</span>
+        <div style="font-size:12px; color:var(--muted); margin-top:4px;">
+          接收 HTTP 请求 → 校验参数 → 调用业务层 → 返回 HTTP 响应<br>
+          <strong>不写业务逻辑</strong>（不调 LLM，不写复杂算法）
+        </div>
+        <div style="font-size:11px; color:var(--accent); margin-top:4px;">文件: conversations.py, chat.py</div>
+      </div>
+    </div>
+
+    <div style="text-align:center; color:var(--muted); font-size:20px;">↓ 调用 ↓</div>
+
+    <!-- 业务层 -->
+    <div style="display:flex; align-items:center; gap:16px;">
+      <div style="background:rgba(167,139,251,.08); border:1px solid rgba(167,139,251,.2); border-radius:8px; padding:12px 18px; flex:1; text-align:left;">
+        <span style="color:var(--purple); font-weight:700;">② 业务层 services/</span>
+        <div style="font-size:12px; color:var(--muted); margin-top:4px;">
+          处理核心业务逻辑（调用 LLM API、处理数据）<br>
+          <strong>不关心 HTTP</strong>（不读请求头，不设状态码）
+        </div>
+        <div style="font-size:11px; color:var(--accent); margin-top:4px;">文件: llm.py</div>
+      </div>
+    </div>
+
+    <div style="text-align:center; color:var(--muted); font-size:20px;">↓ 使用 ↓</div>
+
+    <!-- 数据模型层 -->
+    <div style="display:flex; align-items:center; gap:16px;">
+      <div style="background:rgba(244,114,182,.08); border:1px solid rgba(244,114,182,.2); border-radius:8px; padding:12px 18px; flex:1; text-align:left;">
+        <span style="color:var(--pink); font-weight:700;">③ 数据模型层 models.py + schemas.py</span>
+        <div style="font-size:12px; color:var(--muted); margin-top:4px;">
+          models.py 定义数据库表结构 &nbsp;|&nbsp; schemas.py 定义 API 输入输出格式<br>
+          <strong>不写业务逻辑</strong>
+        </div>
+      </div>
+    </div>
+
+    <div style="text-align:center; color:var(--muted); font-size:20px;">↓ 持久化 ↓</div>
+
+    <!-- 数据库 -->
+    <div style="display:flex; align-items:center; gap:16px;">
+      <div style="background:rgba(96,165,250,.06); border:1px solid rgba(96,165,250,.15); border-radius:8px; padding:12px 18px; flex:1; text-align:left;">
+        <span style="color:var(--accent); font-weight:700;">④ 数据库 SQLite</span>
+        <div style="font-size:12px; color:var(--muted); margin-top:4px;">
+          一个 chat.db 文件，存储所有对话和消息
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<div class="analogy">
+  <span class="label">生活类比：为什么分层</span>
+  <p>
+    想象一个公司：<br>
+    前台（路由层）只负责接电话、转接给对应的人——她不需要会写代码。<br>
+    工程师（业务层）只负责解决技术问题——他不接客户电话。<br>
+    档案室（数据层）只负责存取文件——不管业务逻辑。<br><br>
+    如果前台还要修电脑，任何一个小变动都会牵扯所有人——这就是不分层的后果。<br>
+    分层后的好处：有一天你想把 LLM 从 DeepSeek 换成 OpenAI，只改 <code>services/llm.py</code> 一个文件，路由和数据层完全不感知。
+  </p>
+</div>
+
+<!-- ================================================================ -->
+<!-- 第四章 -->
+<!-- ================================================================ -->
+<h2 id="s4">四、后端调用链路（核心）</h2>
+
+<p style="color:var(--muted);">
+  下面以"用户发送消息 → AI 逐字回复"这个最核心的场景为例，拆解后端代码的<strong>执行全过程</strong>。<br>
+  每一行关键代码都会标注：<strong>它在做什么（WHAT）</strong>、<strong>为什么这样写（WHY）</strong>、<strong>不这样写会怎样</strong>。<br><br>
+
+  假设前端刚才发送了这样一个 HTTP 请求：<br>
+  <code style="background:rgba(255,255,255,.04); padding:4px 8px; border-radius:4px; font-size:13px;">
+    POST http://localhost:8000/api/chat/1 &nbsp; {"content": "你好，介绍一下 Python"}
+  </code>
+</p>
+
+<!-- ====== 流程图 ====== -->
+<h3>4.1 总览：一次请求的完整旅程</h3>
+
+<div class="flow">
+
+  <!-- Step 1 -->
+  <div class="flow-step">
+    <div class="line-col"><div class="dot"></div><div class="line"></div></div>
+    <div class="body">
+      <span class="tag tag-step">第 1 步</span>
+      <span class="tag tag-file">main.py</span>
+      <div class="title">HTTP 请求到达 → FastAPI 根据 URL 匹配路由</div>
+      <div class="desc">
+        请求 URL 是 <strong>/api/chat/1</strong>，FastAPI 在注册的路由中查找谁处理这个路径。<br>
+        → 匹配到 <code>routers/chat.py</code> 里的 <code>@router.post("/{conversation_id}")</code><br>
+        → <code>{conversation_id}</code> 是路径参数，FastAPI 自动提取 <code>1</code> 并转为 int
+      </div>
+    </div>
+  </div>
+
+  <!-- Step 2 -->
+  <div class="flow-step">
+    <div class="line-col"><div class="dot"></div><div class="line"></div></div>
+    <div class="body">
+      <span class="tag tag-step">第 2 步</span>
+      <span class="tag tag-file">routers/chat.py:29</span>
+      <div class="title">chat() 函数被调用 → 三步准备工作</div>
+      <div class="desc">
+        <strong>① 查对话是否存在（第 46 行）</strong><br>
+        <code>conversation = db.query(Conversation).filter(Conversation.id == 1).first()</code><br>
+        如果 id=1 的对话不存在 → 抛出 <code>HTTPException(404)</code> → 前端收到 404 错误<br>
+        如果存在 → 继续<br><br>
+        <strong>② 保存用户消息到数据库（第 52 行）</strong><br>
+        <code>user_msg = Message(conversation_id=1, role="user", content="你好，介绍一下 Python")</code><br>
+        <code>db.add(user_msg); db.commit()</code><br><br>
+        <strong>③ 构建发给 LLM 的消息列表（第 57-68 行）</strong><br>
+        把 system_prompt（如果设置了） + 最近 20 条历史消息拼成 OpenAI 格式的列表
+      </div>
+    </div>
+  </div>
+
+  <!-- Step 3 -->
+  <div class="flow-step">
+    <div class="line-col"><div class="dot"></div><div class="line"></div></div>
+    <div class="body">
+      <span class="tag tag-step">第 3 步</span>
+      <span class="tag tag-file">routers/chat.py:71</span>
+      <div class="title">async def generate() — 异步生成器开始工作</div>
+      <div class="desc">
+        这是一个<strong>异步生成器函数</strong>，FastAPI 把它包在 <code>StreamingResponse</code> 里返回给前端（第 93 行）。<br>
+        关键：<code>return StreamingResponse(generate(), media_type="text/event-stream")</code><br>
+        FastAPI 不等待 generate() 跑完——它每 yield 一次，就把数据推送给前端一次。
+      </div>
+    </div>
+  </div>
+
+  <!-- Step 4 -->
+  <div class="flow-step">
+    <div class="line-col"><div class="dot"></div><div class="line"></div></div>
+    <div class="body">
+      <span class="tag tag-step">第 4 步</span>
+      <span class="tag tag-file">services/llm.py:28</span>
+      <div class="title">chat_stream() — 调用 LLM API，逐行读取流式响应</div>
+      <div class="desc">
+        <strong>① 创建 HTTP 客户端（第 40-47 行）</strong><br>
+        带上 API Key 的认证头，base_url 指向 DeepSeek API<br><br>
+        <strong>② 发起流式 POST 请求（第 42 行）</strong><br>
+        <code>async with client.stream("POST", "/chat/completions", json={...})</code><br>
+        <code>stream=True</code> 告诉 LLM："不要一次性返回，一个字一个字给"<br><br>
+        <strong>③ 逐行读取 LLM 的 SSE 响应（第 53 行）</strong><br>
+        <code>async for line in response.aiter_lines():</code><br>
+        解析 <code>data: {"choices":[{"delta":{"content":"你好"}}]}</code><br>
+        提取 delta.content → <code>yield "你好"</code><br>
+        再读下一行 → <code>yield "！"</code> → ... 直到 <code>data: [DONE]</code>
+      </div>
+    </div>
+  </div>
+
+  <!-- Step 5 -->
+  <div class="flow-step">
+    <div class="line-col"><div class="dot"></div><div class="line"></div></div>
+    <div class="body">
+      <span class="tag tag-step">第 5 步</span>
+      <span class="tag tag-file">routers/chat.py:74-76</span>
+      <div class="title">generate() 把每个 chunk 包装成 SSE 格式，yield 给前端</div>
+      <div class="desc">
+        内层的 <code>chat_stream()</code> 每 yield 一个词，外层的 <code>generate()</code> 就收到一个词：<br>
+        <code>full_content += chunk</code>（拼接完整回复，流结束后存数据库用）<br>
+        <code>yield _make_sse({"type": "delta", "content": chunk})</code>（包装成 SSE 格式）<br><br>
+        例如 chunk = "你好" → 转成字符串 <code>"data: {\"type\":\"delta\",\"content\":\"你好\"}\n\n"</code><br>
+        这个字符串通过 <code>yield</code> 传给 <code>StreamingResponse</code> → 通过 TCP 连接推送到浏览器
+      </div>
+    </div>
+  </div>
+
+  <!-- Step 6 -->
+  <div class="flow-step">
+    <div class="line-col"><div class="dot"></div><div class="line"></div></div>
+    <div class="body">
+      <span class="tag tag-step">第 6 步</span>
+      <span class="tag tag-file">routers/chat.py:79-89</span>
+      <div class="title">流结束后 — 保存 AI 回复 + 通知前端</div>
+      <div class="desc">
+        LLM 返回 <code>[DONE]</code> 后，<code>async for</code> 循环结束：<br>
+        <strong>① 保存 AI 消息到数据库（第 79-86 行）</strong><br>
+        用之前拼接的 <code>full_content</code> 创建一条 role="assistant" 的 Message<br><br>
+        <strong>② 通知前端流结束（第 89 行）</strong><br>
+        <code>yield _make_sse({"type": "done", "message_id": 42})</code><br>
+        前端收到 type="done" → 停止流式渲染 → 刷新对话列表
+      </div>
+    </div>
+  </div>
+
+  <!-- Step 7 -->
+  <div class="flow-step">
+    <div class="line-col"><div class="dot"></div></div>
+    <div class="body">
+      <span class="tag tag-step">第 7 步</span>
+      <span class="tag tag-file">services/llm.py:69</span>
+      <div class="title">finally 块 — 关闭 HTTP 连接，释放资源</div>
+      <div class="desc">
+        <code>await client.aclose()</code><br>
+        无论 LLM 调用成功还是中途报错，HTTP 连接都会被关闭。<br>
+        这是一个非常重要的工程习惯：<strong>申请了什么资源，就在 finally 里释放什么</strong>。<br>
+        如果忘了关连接，连接池会被耗尽——服务器跑一阵子后所有请求都超时，只能重启。
+      </div>
+    </div>
+  </div>
+
+</div><!-- /flow -->
+
+<!-- ================================================================ -->
+<!-- 第五章 -->
+<!-- ================================================================ -->
+<h2 id="s5">五、每一层深度拆解</h2>
+
+<h3>5.1 config.py — 为什么用 pydantic-settings 而不是 os.getenv()</h3>
+
+<pre><code><span class="cm"># ❌ 新手可能这样写：</span>
+<span class="kw">import</span> os
+api_key = os.getenv(<span class="str">"LLM_API_KEY"</span>)  <span class="cm"># 返回 str 或 None</span>
+base_url = os.getenv(<span class="str">"LLM_BASE_URL"</span>)
+
+<span class="cm"># ✅ 项目里这样写（config.py）：</span>
+<span class="kw">class</span> <span class="fn">Settings</span>(BaseSettings):
+    llm_api_key: <span class="kw">str</span> = <span class="str">"sk-placeholder"</span>   <span class="cm"># 有默认值，不配置也不报错</span>
+    llm_base_url: <span class="kw">str</span> = <span class="str">"https://api.openai.com/v1"</span>
+    llm_model: <span class="kw">str</span> = <span class="str">"gpt-4o-mini"</span>
+
+settings = Settings()  <span class="cm"># 全局唯一实例</span></code></pre>
+
+<div class="key-point">
+  <span class="label">区别在哪</span>
+  <p>
+    <strong>os.getenv() 的缺点：</strong>返回的永远是字符串（或 None），你没法知道这个值是不是必填的；拼错了环境变量名（比如 <code>LLM_API_KYE</code>）也不会报错，只在运行到那一行时悄悄返回 None，排查起来非常痛苦。<br><br>
+    <strong>pydantic-settings 的好处：</strong>如果你把类型标注为 <code>int</code> 但 .env 里写了字母，启动时就报错，不给运行的机会——这就是"尽早失败"原则（Fail Fast）。类型校验 + 默认值 + 从 .env 自动读取，三合一。
+  </p>
+</div>
+
+<h3>5.2 database.py — 数据库连接是怎么管理的</h3>
+
+<pre><code><span class="cm"># 引擎（全局只有一个）—— 相当于"数据库的连接池"</span>
+engine = create_engine(
+    settings.database_url,
+    connect_args={<span class="str">"check_same_thread"</span>: <span class="kw">False</span>},  <span class="cm"># SQLite 特殊要求</span>
+)
+
+<span class="cm"># 会话工厂（每次请求调用一次）—— 相当于"跟数据库的一次对话"</span>
+SessionLocal = sessionmaker(bind=engine)
+
+<span class="cm"># 依赖注入函数 —— FastAPI 每个请求自动调用</span>
+<span class="kw">def</span> <span class="fn">get_db</span>():
+    db = SessionLocal()          <span class="cm"># 开启一个会话</span>
+    <span class="kw">try</span>:
+        <span class="kw">yield</span> db               <span class="cm"># 把会话交给路由函数</span>
+    <span class="kw">finally</span>:
+        db.close()               <span class="cm"># 无论成功失败，保证关闭</span></code></pre>
+
+<div class="analogy">
+  <span class="label">生活类比：session 是什么</span>
+  <p>
+    Engine（引擎）= 银行的金库大门——整个银行只有一扇大门，所有人从这进。<br>
+    Session（会话）= 你在银行柜台前的一次业务办理——你坐下，办事员帮你处理，办完了你站起来走人。下一个客户用下一个 session。<br>
+    如果所有客户共用一个 session = 你的取款信息串到别人的存款记录里 → 数据混乱。<br>
+    如果每次请求都创建一个新 engine = 每次去银行都重新盖一扇大门 → 浪费资源，慢。
+  </p>
+</div>
+
+<h3>5.3 models.py — ORM 到底是干什么的</h3>
+
+<pre><code><span class="kw">class</span> <span class="fn">Conversation</span>(Base):
+    __tablename__ = <span class="str">"conversations"</span>  <span class="cm"># 对应数据库的 conversations 表</span>
+
+    id = Column(Integer, primary_key=<span class="kw">True</span>)
+    title = Column(String(<span class="num">200</span>), default=<span class="str">"新对话"</span>)
+
+    <span class="cm"># 一对多关系：一个对话有多条消息</span>
+    messages = relationship(<span class="str">"Message"</span>, back_populates=<span class="str">"conversation"</span>,
+                            cascade=<span class="str">"all, delete-orphan"</span>)</code></pre>
+
+<div class="key-point">
+  <span class="label">ORM = 翻译官</span>
+  <p>
+    <strong>没有 ORM 的世界：</strong>你需要写 SQL 字符串——<code>"SELECT * FROM conversations WHERE id = 1"</code>——然后手动把返回的每一行转成 Python 对象。代码里混杂着 SQL 字符串，IDE 没有补全，拼错了字段名要到运行时才知道。<br><br>
+    <strong>有 ORM 的世界：</strong>你写 Python 代码——<code>db.query(Conversation).filter(Conversation.id == 1)</code>——SQLAlchemy 自动翻译成 SQL。字段名是 Python 属性，IDE 有补全，拼错了 IDE 直接标红。<br><br>
+    <strong>back_populates</strong> 告诉 SQLAlchemy 两个表之间的双向关系：<code>conversation.messages</code> 可以拿到这个对话的所有消息，<code>message.conversation</code> 可以拿到这条消息属于哪个对话。<br><br>
+    <strong>cascade="all, delete-orphan"</strong> 是最重要的配置：删除对话时，自动删除它下面的所有消息。如果不写这个，你删了一个对话，它的消息就变成"孤儿数据"永远留在数据库里——这是数据一致性问题。
+  </p>
+</div>
+
+<h3>5.4 schemas.py — 为什么 API 需要单独的"数据形状"</h3>
+
+<pre><code><span class="cm"># 创建对话时，前端发过来的 JSON</span>
+<span class="kw">class</span> <span class="fn">ConversationCreate</span>(BaseModel):
+    title: <span class="kw">str</span> = <span class="str">"新对话"</span>         <span class="cm"># 默认值，不传也行</span>
+    system_prompt: <span class="kw">str</span> = <span class="str">""</span>      <span class="cm"># 默认值，不传也行</span>
+
+<span class="cm"># 返回对话列表时，给前端发的 JSON</span>
+<span class="kw">class</span> <span class="fn">ConversationListItem</span>(BaseModel):
+    model_config = ConfigDict(from_attributes=<span class="kw">True</span>)  <span class="cm"># 关键</span>
+    id: <span class="kw">int</span>
+    title: <span class="kw">str</span>
+    <span class="cm"># 注意：不包含 messages —— 列表页不需要完整消息内容</span></code></pre>
+
+<div class="analogy">
+  <span class="label">为什么 models.py 和 schemas.py 要分开</span>
+  <p>
+    models.py（数据库模型）= 你的身份证——包含所有信息（姓名、住址、身份证号），存在公安局（数据库）里。<br>
+    schemas.py（API 模型）= 你对外展示的名片——只包含需要的信息（姓名、职位、手机号），你不会把身份证号印在名片上。<br><br>
+    具体到这个项目：<br>
+    <code>ConversationListItem</code>（列表页）不含 messages 字段——因为侧边栏只需要标题和时间，不需要加载几百条消息文本，节省带宽和数据库查询。<br>
+    <code>ConversationDetail</code>（详情页）含 messages 字段——用户点进对话时才加载完整消息。<br>
+    同一个数据库表，API 层用不同的"形状"（Schema）暴露给前端——这就是 <strong>DTO（Data Transfer Object）模式</strong>。
+  </p>
+</div>
+
+<div class="key-point">
+  <span class="label">from_attributes=True 是干嘛的</span>
+  <p>
+    这个配置让 Pydantic 能从 SQLAlchemy 的 ORM 对象<strong>自动转换</strong>。如果没有它：<br>
+    <code>return conversation</code>（一个 SQLAlchemy 对象）→ FastAPI 不知道怎么把它变成 JSON → 报错<br>
+    有这个配置后：<br>
+    <code>return conversation</code> → Pydantic 自动取出 ORM 对象的 id、title 等属性 → 转成 JSON → 返回给前端<br>
+    这就是 <code>config.py</code> 里 <code>response_model=ConversationListItem</code> 的工作原理——FastAPI 拿到 ORM 对象，用 Schema 过滤字段，转成 JSON。
+  </p>
+</div>
+
+<h3>5.5 services/llm.py — async/await 和流式 HTTP 调用</h3>
+
+<p>这是整个项目中最重要的一课——<strong>异步编程在真实项目中的应用</strong>。</p>
+
+<pre><code><span class="kw">async def</span> <span class="fn">chat_stream</span>(messages: <span class="kw">list</span>[<span class="kw">dict</span>[<span class="kw">str</span>, <span class="kw">str</span>]]):
+    client = _build_client()
+    <span class="kw">try</span>:
+        <span class="kw">async with</span> client.stream(<span class="str">"POST"</span>, <span class="str">"/chat/completions"</span>, json={
+            <span class="str">"model"</span>: settings.llm_model,
+            <span class="str">"messages"</span>: messages,
+            <span class="str">"stream"</span>: <span class="kw">True</span>,              <span class="cm"># ← 关键参数</span>
+        }) <span class="kw">as</span> response:
+            <span class="kw">async for</span> line <span class="kw">in</span> response.aiter_lines():
+                <span class="kw">if</span> line.startswith(<span class="str">"data: "</span>):
+                    data = line[<span class="num">6</span>:]
+                    <span class="kw">if</span> data == <span class="str">"[DONE]"</span>:
+                        <span class="kw">break</span>
+                    chunk = json.loads(data)
+                    content = chunk.get(<span class="str">"choices"</span>, [{}])[<span class="num">0</span>].get(<span class="str">"delta"</span>, {}).get(<span class="str">"content"</span>, <span class="str">""</span>)
+                    <span class="kw">if</span> content:
+                        <span class="kw">yield</span> content
+    <span class="kw">finally</span>:
+        <span class="kw">await</span> client.aclose()</code></pre>
+
+<div class="tip">
+  <span class="label">Python 版本说明</span><br>
+  <code>list[dict[str, str]]</code> 这种写法需要 <strong>Python 3.9+</strong>。<code>str | None</code> 需要 <strong>Python 3.10+</strong>。这个项目要求 Python 3.11+，所以所有新式类型语法都可以用。
+</div>
+
+<h4>场景对比：同步 vs 异步</h4>
+
+<div class="compare">
+  <div class="col">
+    <h4 style="color:var(--red);">❌ 同步代码（阻塞）</h4>
+    <pre style="margin:8px 0 0; font-size:12px; padding:12px;"><code><span class="kw">def</span> <span class="fn">call_llm</span>():
+    response = requests.post(url)
+    <span class="cm"># ↑ 服务器在这"干等"2 秒</span>
+    <span class="cm"># 这 2 秒里其他用户请求全排队</span>
+    <span class="kw">return</span> response.json()</code></pre>
+  </div>
+  <div class="col">
+    <h4 style="color:var(--green);">✅ 异步代码（非阻塞）</h4>
+    <pre style="margin:8px 0 0; font-size:12px; padding:12px;"><code><span class="kw">async def</span> <span class="fn">call_llm</span>():
+    <span class="kw">async with</span> client.stream(url) <span class="kw">as</span> resp:
+        <span class="kw">async for</span> line <span class="kw">in</span> resp.aiter_lines():
+            <span class="kw">yield</span> line
+    <span class="cm"># ↑ 等 LLM 响应时</span>
+    <span class="cm"># CPU 去处理其他用户的请求</span></code></pre>
+  </div>
+</div>
+
+<div class="analogy">
+  <span class="label">生活类比：同步 vs 异步</span>
+  <p>
+    <strong>同步</strong> = 你在微波炉前站着等 3 分钟。这 3 分钟你什么也不做，就盯着转盘看。<br>
+    <strong>异步</strong> = 你把食物放进微波炉，按下按钮，然后去切菜。微波炉响了再回来。——同一段时间做了更多事。<br><br>
+    在 Web 服务器上，"切菜"就是"处理其他用户的请求"。如果服务器同步等待 LLM 响应（可能 5-30 秒），这段时间内其他用户全在排队——一个用户慢，全部用户慢。异步编程就是为了解决这个问题。
+  </p>
+</div>
+
+<h4>两层 async for 的含义</h4>
+
+<pre><code><span class="cm">┌─ 外层（routers/chat.py:74）─────────────────────┐</span>
+<span class="cm">│  async for chunk in chat_stream(messages):      │</span>
+<span class="cm">│      full_content += chunk                       │</span>
+<span class="cm">│      yield SSE格式(chunk)  ← 推送给浏览器         │</span>
+<span class="cm">└────────────────┬────────────────────────────────┘</span>
+                  │
+                  │ 调用
+                  ▼
+<span class="cm">┌─ 内层（services/llm.py:53）─────────────────────┐</span>
+<span class="cm">│  async for line in response.aiter_lines():      │</span>
+<span class="cm">│      解析 data: {...} 行                          │</span>
+<span class="cm">│      yield content  ← 推送给外层                  │</span>
+<span class="cm">└─────────────────────────────────────────────────┘</span></code></pre>
+
+<div class="key-point">
+  <span class="label">为什么需要两层？直接在内层包装 SSE 不行吗？</span>
+  <p>
+    这是<strong>关注点分离</strong>在代码层面的体现：<br>
+    内层（llm.py）只管跟 LLM API 打交道——它不知道自己是"被一个 Web 服务调用"还是"被一个命令行脚本调用"。它只负责一件事：接收消息列表，yield 出文本块。<br>
+    外层（chat.py）只管 HTTP 的事——把文本块包装成 SSE 格式、存数据库、给前端发 done 信号。<br><br>
+    如果将来你想写一个命令行脚本直接调用 chat_stream() 测试 LLM，内层代码一行不用改。如果内层直接写了 SSE 包装，你只能在 Web 环境下用它——这就是代码的"可复用性"。
+  </p>
+</div>
+
+<h3>5.6 routers/conversations.py — RESTful API 设计</h3>
+
+<pre><code><span class="cm"># 五个接口 = 完整的对话 CRUD</span>
+
+<span class="fn">GET</span>    /api/conversations       → list_conversations()     <span class="cm"># 获取列表</span>
+<span class="fn">POST</span>   /api/conversations       → create_conversation()    <span class="cm"># 创建</span>
+<span class="fn">GET</span>    /api/conversations/{id}  → get_conversation()       <span class="cm"># 获取详情</span>
+<span class="fn">PUT</span>    /api/conversations/{id}  → update_conversation()    <span class="cm"># 更新</span>
+<span class="fn">DELETE</span> /api/conversations/{id}  → delete_conversation()    <span class="cm"># 删除</span></code></pre>
+
+<p>注意几个设计细节，这些是工程上通用的规范：</p>
+<ul style="color:var(--muted); padding-left:20px; margin-bottom:16px;">
+  <li><strong>路径用复数名词</strong>（<code>/api/conversations</code>），不用动词（不是 <code>/api/getAllConversations</code>）。HTTP 方法本身就是动词。</li>
+  <li><strong>同一路径、不同方法</strong>做不同的事——<code>GET /api/conversations</code> 是列表，<code>POST /api/conversations</code> 是创建。</li>
+  <li><strong>资源 ID 放在路径里</strong>（<code>/api/conversations/{id}</code>），不放在请求体里。</li>
+  <li><strong>创建返回 201</strong>（Created），<strong>删除返回 204</strong>（No Content），<strong>查不到返回 404</strong>——状态码就是服务器的"回答摘要"。</li>
+  <li><strong>列表接口和详情接口返回不同字段</strong>——列表不包含 messages（太重），详情包含 messages。这是"按需取数据"的设计原则。</li>
+</ul>
+
+<!-- ================================================================ -->
+<!-- 第六章 -->
+<!-- ================================================================ -->
+<h2 id="s6">六、快速开始：手把手跑起来</h2>
+
+<h3>6.1 安装必要工具</h3>
+
+<pre><code><span class="cm"># 1. 确认 Python 版本（需要 3.11+）</span>
+python --version
+
+<span class="cm"># 2. 安装 uv（Python 包管理器）</span>
+<span class="cm"># Windows (PowerShell):</span>
+powershell -c <span class="str">"irm https://astral.sh/uv/install.ps1 | iex"</span>
+
+<span class="cm"># Mac / Linux:</span>
+curl -LsSf https://astral.sh/uv/install.sh | sh
+
+<span class="cm"># 3. 确认 Node.js（前端需要，需要 18+）</span>
+node --version</code></pre>
+
+<h3>6.2 启动后端</h3>
+
+<pre><code><span class="cm"># 进入后端目录</span>
+<span class="kw">cd</span> backend
+
+<span class="cm"># 安装 Python 依赖（uv 自动创建虚拟环境）</span>
+uv sync
+
+<span class="cm"># 配置你的 API Key</span>
+<span class="cm"># 如果 .env 不存在，从模板复制：</span>
+cp .env.example .env
+<span class="cm"># 然后用编辑器打开 .env，填入你的 LLM_API_KEY</span>
+
+<span class="cm"># 启动后端服务</span>
+uv run uvicorn app.main:app --reload</code></pre>
+
+<p>看到以下输出表示成功：</p>
+<pre><code><span class="cm">INFO:     Uvicorn running on http://127.0.0.1:8000</span>
+<span class="cm">INFO:     Started reloader process</span>
+<span class="cm">INFO:     Started server process</span></code></pre>
+
+<p>
+  这时候打开浏览器访问 <a href="http://localhost:8000/docs" style="color:var(--accent);">http://localhost:8000/docs</a>，你会看到一个 <strong>Swagger 自动生成的 API 文档页面</strong>——这是 FastAPI 最大的卖点之一。你可以在网页上直接点"Try it out"按钮来测试每个 API，不需要写任何前端代码。
+</p>
+
+<div class="key-point">
+  <span class="label">uvicorn 启动命令的解释</span>
+  <p>
+    <code>uv run</code> = 在项目的虚拟环境中运行（确保用的是正确的 Python 和包版本）<br>
+    <code>uvicorn</code> = ASGI 服务器程序（让 FastAPI "跑起来"的那个程序）<br>
+    <code>app.main:app</code> = 模块路径:变量名——告诉 uvicorn "去 app/main.py 里找那个叫 app 的 FastAPI 实例"<br>
+    <code>--reload</code> = 代码改了自动重启服务器（开发专用，生产环境不要用）
+  </p>
+</div>
+
+<h3>6.3 启动前端</h3>
+
+<pre><code><span class="cm"># 打开一个新的终端窗口，进入前端目录</span>
+<span class="kw">cd</span> frontend
+
+<span class="cm"># 安装依赖（只需要做一次）</span>
+npm install
+
+<span class="cm"># 启动前端开发服务器</span>
+npm run dev</code></pre>
+
+<p>看到以下输出表示成功：</p>
+<pre><code><span class="cm">VITE v6.x.x  ready in xxx ms</span>
+<span class="cm">➜  Local:   http://localhost:5173/</span></code></pre>
+
+<h3>6.4 验证一切正常</h3>
+
+<p>打开浏览器访问 <a href="http://localhost:5173" style="color:var(--accent);">http://localhost:5173</a>：</p>
+<ol style="color:var(--muted); padding-left:20px; margin-bottom:16px;">
+  <li>左边侧边栏点击 <strong>"+ 新建对话"</strong></li>
+  <li>在输入框输入一条消息，按 Enter</li>
+  <li>AI 回复逐字出现（流式输出效果）</li>
+</ol>
+
+<!-- ================================================================ -->
+<!-- 第七章 -->
+<!-- ================================================================ -->
+<h2 id="s7">七、常见问题排查</h2>
+
+<h3>问题 1：启动后端报 "ModuleNotFoundError: No module named 'app'"</h3>
+<div class="tip">
+  <span class="label">原因</span>
+  你没有在 <code>backend/</code> 目录下运行命令，或者没有执行 <code>uv sync</code>。
+</div>
+
+<h3>问题 2：发送消息没反应 / 控制台报错</h3>
+<div class="tip">
+  <span class="label">排查顺序</span><br>
+  ① 后端在运行吗？打开 <a href="http://localhost:8000/api/health" style="color:var(--accent);">http://localhost:8000/api/health</a>，应该看到 <code>{"status":"ok"}</code><br>
+  ② <code>.env</code> 里 API Key 填对了吗？Base URL 和 Model 名称跟你的 API 提供商匹配吗？<br>
+  ③ 打开浏览器开发者工具 (F12) → Network 标签 → 看请求是不是返回了错误状态码<br>
+  ④ 看后端终端的日志——Python 的错误堆栈会告诉你具体哪一行出了问题
+</div>
+
+<h3>问题 3：前端页面空白</h3>
+<div class="tip">
+  <span class="label">原因</span>
+  Vite 开发服务器没有启动，或者端口 5173 被其他程序占用了。确认 <code>npm run dev</code> 正常运行。
+</div>
+
+<h3>问题 4：端口被占用</h3>
+<pre><code><span class="cm"># Windows 查看谁占用了 8000 端口</span>
+netstat -ano | findstr :8000
+<span class="cm"># 记下 PID，去任务管理器结束它</span></code></pre>
+
+</main>
+</body>
+</html>
