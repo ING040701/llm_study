@@ -13,33 +13,38 @@
 
 通过这个项目你将学到：
 
-| 知识点 | 具体内容 |
-|---|---|
-| FastAPI 路由 | GET/POST/PUT/DELETE RESTful API 设计 |
-| 异步编程 | `async/await`、异步生成器、流式响应 |
-| SQLAlchemy ORM | 建表、CRUD、一对多关系、cascade 删除 |
-| Pydantic | 请求/响应数据校验、ORM 模式转换 |
-| Vue 3 组件化 | 单文件组件（SFC）、props/emits 通信 |
-| 响应式数据 | `ref`、`computed`、`watch` |
-| 流式数据处理 | SSE（Server-Sent Events）、ReadableStream |
-| 跨域问题 | CORS 配置、Vite 代理 |
-| 环境管理 | uv 管理 Python 依赖、.env 配置 |
+
+| 知识点            | 具体内容                                   |
+| -------------- | -------------------------------------- |
+| FastAPI 路由     | GET/POST/PUT/DELETE RESTful API 设计     |
+| 异步编程           | `async/await`、异步生成器、流式响应               |
+| SQLAlchemy ORM | 建表、CRUD、一对多关系、cascade 删除               |
+| Pydantic       | 请求/响应数据校验、ORM 模式转换                     |
+| Vue 3 组件化      | 单文件组件（SFC）、props/emits 通信              |
+| 响应式数据          | `ref`、`computed`、`watch`               |
+| 流式数据处理         | SSE（Server-Sent Events）、ReadableStream |
+| 跨域问题           | CORS 配置、Vite 代理                        |
+| 环境管理           | uv 管理 Python 依赖、.env 配置                |
+| 容器化            | Docker Compose 开发环境（可选）                |
+
 
 ---
 
 ## 技术栈
 
-| 层 | 技术 | 为什么选它 |
-|---|---|---|
-| 后端框架 | **FastAPI** | Python 异步框架，性能好，自动生成 API 文档 |
-| ORM | **SQLAlchemy 2.0** | Python 最流行的数据库工具，写 Python 代码操作数据库 |
-| 数据库 | **SQLite** | 零配置，一个文件就是数据库，部署时随时可换成 PostgreSQL |
-| 数据校验 | **Pydantic v2** | FastAPI 内置，定义接口的输入输出格式 |
-| HTTP 客户端 | **httpx** | 支持异步，用来调用 LLM API |
-| 前端框架 | **Vue 3** (Composition API) | 渐进式框架，易上手，生态好 |
-| 构建工具 | **Vite** | 秒级启动，开发体验极好 |
-| Markdown | **marked** | 轻量库，把 Markdown 转 HTML |
-| 包管理 | **uv** (Python) + **npm** (前端) | uv 是 Rust 写的 pip 替代品，快 10-100 倍 |
+
+| 层        | 技术                             | 为什么选它                             |
+| -------- | ------------------------------ | --------------------------------- |
+| 后端框架     | **FastAPI**                    | Python 异步框架，性能好，自动生成 API 文档       |
+| ORM      | **SQLAlchemy 2.0**             | Python 最流行的数据库工具，写 Python 代码操作数据库 |
+| 数据库      | **SQLite**                     | 零配置，一个文件就是数据库，部署时随时可换成 PostgreSQL |
+| 数据校验     | **Pydantic v2**                | FastAPI 内置，定义接口的输入输出格式            |
+| HTTP 客户端 | **httpx**                      | 支持异步，用来调用 LLM API                 |
+| 前端框架     | **Vue 3** (Composition API)    | 渐进式框架，易上手，生态好                     |
+| 构建工具     | **Vite**                       | 秒级启动，开发体验极好                       |
+| Markdown | **marked**                     | 轻量库，把 Markdown 转 HTML             |
+| 包管理      | **uv** (Python) + **npm** (前端) | uv 是 Rust 写的 pip 替代品，快 10-100 倍   |
+
 
 ---
 
@@ -59,10 +64,9 @@ powershell -c "irm https://astral.sh/uv/install.ps1 | iex"
 curl -LsSf https://astral.sh/uv/install.sh | sh
 ```
 
-4. **一个 LLM API Key**（三选一）：
-   - OpenAI 官方：https://platform.openai.com（需要国外信用卡）
-   - DeepSeek：https://platform.deepseek.com（国内可用，便宜）
-   - 硅基流动 SiliconFlow：https://siliconflow.cn（国内可用，送额度）
+1. **一个 LLM API Key**：
+  - DeepSeek：[https://platform.deepseek.com](https://platform.deepseek.com（国内可用，便宜）)
+2. **Docker Desktop**：[https://docs.docker.com/desktop/setup/install/windows-install/](https://docs.docker.com/desktop/setup/install/windows-install/)
 
 安装完成后验证：
 
@@ -80,8 +84,12 @@ uv --version       # 应显示 uv 版本号
 D:\Worktest\
 ├── README.md                      ← 你正在读的文件
 ├── .gitignore                     ← 告诉 git 哪些文件不提交
+├── docker-compose.yml             ← Docker Compose 编排（开发模式）
+├── .dockerignore                  ← Docker 构建时忽略的文件
 │
 ├── backend/                       ← 后端（Python + FastAPI）
+│   ├── Dockerfile                 ← 后端容器镜像定义
+│   ├── .dockerignore
 │   ├── pyproject.toml             ← 项目元数据 + 依赖声明
 │   ├── .env.example               ← 配置模板（复制为 .env 填入你的 key）
 │   ├── .env                       ← 你的真实配置（不提交到 git）
@@ -103,6 +111,8 @@ D:\Worktest\
 │           └── llm.py             ← LLM API 调用封装
 │
 └── frontend/                      ← 前端（Vue 3 + Vite）
+    ├── Dockerfile                 ← 前端容器镜像定义
+    ├── .dockerignore
     ├── package.json               ← npm 依赖声明
     ├── index.html                 ← HTML 入口
     ├── vite.config.js             ← Vite 配置（含 API 代理）
@@ -119,7 +129,7 @@ D:\Worktest\
             └── WelcomeBanner.vue  ← 空状态欢迎页
 ```
 
-### 文件分层思想（重要！）
+### 文件分层思想
 
 ```
 前端                         后端
@@ -132,6 +142,7 @@ D:\Worktest\
 ```
 
 每一层只管自己的事，不越界：
+
 - **routers/** 只负责接收请求、返回响应，不写业务逻辑
 - **services/** 只负责业务逻辑（如调用 LLM API），不关心 HTTP
 - **models.py** 只定义数据库结构，不关心业务
@@ -141,6 +152,8 @@ D:\Worktest\
 ---
 
 ## 快速开始
+
+> 已安装 Docker Desktop？可跳过本节，直接看 [Docker 开发部署](#docker-开发部署可选)。
 
 ### 第一步：配置后端环境
 
@@ -188,7 +201,7 @@ INFO:     Started reloader process
 INFO:     Started server process
 ```
 
-验证：浏览器打开 http://localhost:8000/docs → 看到 **Swagger 自动生成的 API 文档**，可以直接在网页上测试 API。
+验证：浏览器打开 [http://localhost:8000/docs](http://localhost:8000/docs) → 看到 **Swagger 自动生成的 API 文档**，可以直接在网页上测试 API。
 
 ### 第三步：配置并启动前端
 
@@ -214,7 +227,7 @@ VITE v6.x.x  ready in xxx ms
 
 ### 第四步：开始使用
 
-浏览器打开 http://localhost:5173/，你会看到：
+浏览器打开 [http://localhost:5173/，你会看到：](http://localhost:5173/，你会看到：)
 
 1. 左边是深色侧边栏，点击 **"+ 新建对话"** 创建第一个对话
 2. 点击对话进入聊天界面
@@ -224,31 +237,150 @@ VITE v6.x.x  ready in xxx ms
 
 ---
 
+## Docker 开发部署（可选）
+
+如果你已经安装了 **Docker Desktop**，可以用容器跑整个开发环境，**不必在本地单独安装 Python / Node / uv**。容器内仍保留热重载：改 `backend/app/` 或 `frontend/src/` 下的代码会自动生效。
+
+### 架构说明
+
+```
+浏览器 (localhost:5173)
+    │
+    ▼
+frontend 容器 ── Vite dev + HMR，/api 代理到 backend
+    │
+    ▼
+backend 容器 ── uvicorn --reload，读取 backend/.env
+    │
+    ▼
+云端 LLM API
+```
+
+浏览器始终访问 `http://localhost:5173`；前端容器内 Vite 把 `/api` 转发到 Compose 服务名 `backend:8000`（容器里 `localhost` 指自己，不能直接写 `localhost:8000` 访问后端）。
+
+### 前置条件
+
+1. **Docker Desktop 已安装并启动**（Win10 建议启用 WSL2 后端）
+2. 项目在 `D:` 盘时，需在 Docker Desktop → **Settings → Resources → File sharing** 中允许该盘共享
+3. 已准备好 `backend/.env`（见下方第一步）
+
+### 第一步：配置环境变量
+
+```powershell
+cd D:\Worktest\backend
+copy .env.example .env
+# 用记事本或 VS Code 编辑 .env，填入 LLM_API_KEY、LLM_BASE_URL、LLM_MODEL
+```
+
+`.env` 内容与「快速开始」中相同，例如 DeepSeek：
+
+```ini
+LLM_API_KEY=sk-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+LLM_BASE_URL=https://api.deepseek.com/v1
+LLM_MODEL=deepseek-chat
+DATABASE_URL=sqlite:///./data/chat.db
+```
+
+### 第二步：启动容器
+
+```powershell
+cd D:\Worktest
+docker compose up --build
+```
+
+首次或修改 `Dockerfile` 后需要 `--build`；之后可直接 `docker compose up`。
+
+后台运行：
+
+```powershell
+docker compose up -d
+```
+
+### 第三步：验证
+
+
+| 地址                                                                   | 说明             |
+| -------------------------------------------------------------------- | -------------- |
+| [http://localhost:5173](http://localhost:5173)                       | 前端页面           |
+| [http://localhost:8000/docs](http://localhost:8000/docs)             | Swagger API 文档 |
+| [http://localhost:8000/api/health](http://localhost:8000/api/health) | 健康检查           |
+
+
+### 常用命令
+
+```powershell
+# 查看容器状态
+docker compose ps
+
+# 查看日志
+docker compose logs backend
+docker compose logs frontend
+
+# 停止并删除容器（数据库卷 backend-data 会保留）
+docker compose down
+
+# 依赖异常时强制重建
+docker compose build --no-cache
+docker compose up
+```
+
+### 设计要点（为什么这样配）
+
+
+| 配置                                           | 原因                                                          |
+| -------------------------------------------- | ----------------------------------------------------------- |
+| `VITE_API_PROXY_TARGET=http://backend:8000`  | Compose 为每个 service 创建 DNS 名，容器间用服务名通信                      |
+| `backend-venv` / `frontend-node-modules` 命名卷 | Windows 挂载源码时，避免宿主机目录覆盖 Linux 容器内的 `.venv` / `node_modules` |
+| `backend-data` 命名卷                           | SQLite 数据持久化，`docker compose down` 后对话不会丢                   |
+| uvicorn / Vite 加 `--host 0.0.0.0`            | 容器外（你的浏览器）才能访问容器内的端口                                        |
+
+
+本地不用 Docker、直接 `npm run dev` 时，Vite 仍默认代理到 `http://localhost:8000`，行为与改 Docker 之前一致。
+
+### Docker 常见问题
+
+
+| 现象                    | 可能原因                    | 处理                                         |
+| --------------------- | ----------------------- | ------------------------------------------ |
+| 前端能开但发消息失败            | 未创建 `.env` 或 API Key 错误 | `docker compose logs backend`              |
+| `ModuleNotFoundError` | 依赖未正确装进卷                | `docker compose build --no-cache backend`  |
+| 改代码不热更                | 挂载路径异常                  | 确认 `docker-compose.yml` 中 `./backend:/app` |
+| 5173 / 8000 端口被占用     | 本地仍在跑 uvicorn / npm     | 停掉本地进程，或改 compose 里的端口映射                   |
+
+
+---
+
 ## API 接口一览
 
-启动后端后访问 http://localhost:8000/docs 可以看到交互式 API 文档。
+启动后端后访问 [http://localhost:8000/docs](http://localhost:8000/docs) 可以看到交互式 API 文档。
 
 ### 对话管理
 
-| 方法 | 路径 | 说明 |
-|---|---|---|
-| GET | /api/conversations | 获取所有对话列表 |
-| POST | /api/conversations | 创建新对话 |
-| GET | /api/conversations/{id} | 获取对话详情（含消息历史） |
-| PUT | /api/conversations/{id} | 更新对话（标题、系统提示词） |
-| DELETE | /api/conversations/{id} | 删除对话（级联删除消息） |
+
+| 方法     | 路径                      | 说明             |
+| ------ | ----------------------- | -------------- |
+| GET    | /api/conversations      | 获取所有对话列表       |
+| POST   | /api/conversations      | 创建新对话          |
+| GET    | /api/conversations/{id} | 获取对话详情（含消息历史）  |
+| PUT    | /api/conversations/{id} | 更新对话（标题、系统提示词） |
+| DELETE | /api/conversations/{id} | 删除对话（级联删除消息）   |
+
 
 ### 聊天
 
-| 方法 | 路径 | 说明 |
-|---|---|---|
+
+| 方法   | 路径                          | 说明                   |
+| ---- | --------------------------- | -------------------- |
 | POST | /api/chat/{conversation_id} | 发送消息，返回 **SSE 流式响应** |
+
 
 ### 健康检查
 
-| 方法 | 路径 | 说明 |
-|---|---|---|
+
+| 方法  | 路径          | 说明       |
+| --- | ----------- | -------- |
 | GET | /api/health | 检查服务是否运行 |
+
 
 ### 请求/响应示例
 
@@ -422,7 +554,10 @@ SQLite 零配置，一个文件就是完整数据库，学习时不增加额外�
 
 ### Q: 怎么部署到服务器？
 
-这是一个学习项目，部署需要额外的知识点（Nginx、HTTPS、进程管理）。学完本项目的代码后，下一步可以了解：
+**开发环境**：本项目已提供 Docker Compose 方案，见上文 [Docker 开发部署](#docker-开发部署可选) 一节，适合 Win10 / Mac / Linux 一键启动。
+
+**生产环境**还需要额外知识点（Nginx、HTTPS、进程管理）。学完本项目的代码后，下一步可以了解：
+
 - 前端 `npm run build` 生成静态文件
 - 后端用 Gunicorn + Uvicorn workers 生产运行
 - 用 Nginx 做反向代理，同时提供前端静态文件和后端 API
@@ -433,15 +568,15 @@ SQLite 零配置，一个文件就是完整数据库，学习时不增加额外�
 
 1. **看懂全部代码**：每个文件都有中文注释，先整体读一遍
 2. **动手改一改**：
-   - 给对话增加"重命名"功能
-   - 添加对话搜索功能
-   - 让 AI 回复也显示耗时
-   - 增加暗色模式切换
+  - 给对话增加"重命名"功能
+  - 添加对话搜索功能
+  - 让 AI 回复也显示耗时
+  - 增加暗色模式切换
 3. **添加新功能**：
-   - 用户登录（JWT 认证）
-   - 对话导出（Markdown 文件）
-   - 多模型切换（在界面上选模型）
-   - 对话分享链接
+  - 用户登录（JWT 认证）
+  - 对话导出（Markdown 文件）
+  - 多模型切换（在界面上选模型）
+  - 对话分享链接
 
 ---
 

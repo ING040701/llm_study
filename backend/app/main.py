@@ -28,10 +28,14 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(
-    title="AI Chat Assistant API",
-    description="一个学习用途的 AI 聊天助手后端",
-    version="0.1.0",
+    title="AI 聊天助手 用来学习的",
+    description="后端",
+    version="0.3.0",
     lifespan=lifespan,
+    contact={
+        "name": "hm",
+        "email": "hm0407014",
+    }
 )
 
 # CORS 配置 —— 允许前端（开发时运行在不同端口）访问后端
